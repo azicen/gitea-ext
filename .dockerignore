@@ -6,3 +6,6 @@ gitea-ext.exe
 gitea-ext
 *.log
 .env
+
+/data/*.db
+/data/*.db-*

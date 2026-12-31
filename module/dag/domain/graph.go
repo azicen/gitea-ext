@@ -1,15 +1,15 @@
-package dag
+package domain
 
 import (
 	"context"
 	"fmt"
-	"log"
+
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"gitea-ext/internal/gitea"
+	"gitea-ext/pkg/gitea"
 )
 
 // NodeStatus represents the derived workflow state of an issue node.
@@ -105,11 +105,9 @@ type ReadyResponse struct {
 
 // Service fetches Gitea issue graphs, computes statuses/cycles, and caches results in memory.
 type Service struct {
-	managedTopic string
-	topics       map[string]topicEntry
-	reconciles   map[string]*repoReconcile
-	client       *gitea.Client
-	ttl          time.Duration
+	guard  RepoGuard
+	client GraphRepository
+	ttl    time.Duration
 
 	mu    sync.RWMutex
 	cache map[string]cacheEntry
@@ -121,12 +119,15 @@ type cacheEntry struct {
 }
 
 // NewService constructs a DAG service backed by the given Gitea client.
-func NewService(client *gitea.Client, ttl time.Duration) *Service {
-	return &Service{
-		client:       client,
-		ttl:          ttl,
-		managedTopic: "activitynetworkdiagram", topics: make(map[string]topicEntry), reconciles: make(map[string]*repoReconcile),
-		cache: make(map[string]cacheEntry),
+func NewService(client GraphRepository, ttl time.Duration, guards ...RepoGuard) *Service {
+	var guard RepoGuard
+	if len(guards) > 0 {
+		guard = guards[0]
+	}
+	return &Service{guard: guard,
+		client: client,
+		ttl:    ttl,
+		cache:  make(map[string]cacheEntry),
 	}
 }
 
@@ -135,7 +136,6 @@ func (s *Service) InvalidateRepo(owner, repo string) int {
 	prefix := strings.ToLower(owner + "/" + repo + "|")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.topics, strings.ToLower(owner+"/"+repo))
 	removed := 0
 	for k := range s.cache {
 		if strings.HasPrefix(k, prefix) {
@@ -153,14 +153,8 @@ func cacheKey(owner, repo string, projectID int64, scope string) string {
 // GetGraph returns the DAG for owner/repo (optionally enriched with project board column info).
 // Caching is only used when the server holds a static GITEA_TOKEN, to avoid leaking private data across browser users.
 func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
-	if s.client.HasStaticToken() {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if _, err := s.ReconcileRepoLabels(ctx, owner, repo, false, gitea.AuthHeaders{}); err != nil {
-				log.Printf("graph label reconciliation: %v", err)
-			}
-		}()
+	if s.guard != nil && s.client.HasStaticToken() {
+		s.guard.TriggerReconcileAsync(owner, repo)
 	}
 	useCache := s.ttl > 0 && s.client.HasStaticToken()
 	scope = normalizeScope(scope, projectID)
@@ -174,21 +168,7 @@ func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID in
 		}
 	}
 
-	issues, err := s.client.ListIssues(ctx, owner, repo, auth)
-	if err != nil {
-		return nil, err
-	}
-
-	indices := make([]int64, 0, len(issues))
-	for _, it := range issues {
-		indices = append(indices, it.Number)
-	}
-	depsMap, err := s.client.ListDependenciesBatch(ctx, owner, repo, indices, auth)
-	if err != nil {
-		return nil, err
-	}
-
-	a, err := s.client.AllProjectAssignments(ctx, owner, repo, auth)
+	issues, depsMap, a, err := s.client.LoadGraph(ctx, owner, repo, auth)
 	if err != nil {
 		return nil, err
 	}
@@ -550,4 +530,16 @@ func (s *Service) AddDependency(ctx context.Context, owner, repo string, issueIn
 	}
 	s.InvalidateRepo(owner, repo)
 	return nil
+}
+
+type RepoGuard interface {
+	InvalidateRepo(owner, repo string)
+	TriggerReconcileAsync(owner, repo string)
+}
+
+type GraphRepository interface {
+	HasStaticToken() bool
+	PublicURL() string
+	LoadGraph(context.Context, string, string, gitea.AuthHeaders) ([]gitea.Issue, map[int64][]gitea.Issue, gitea.ProjectAssignments, error)
+	AddDependency(context.Context, string, string, int64, int64, gitea.AuthHeaders) error
 }

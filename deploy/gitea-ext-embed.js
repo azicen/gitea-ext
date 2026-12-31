@@ -334,7 +334,10 @@
       const response = await fetch(url + (refresh ? "&refresh=1" : ""), {
         credentials: "same-origin", cache: "no-store"
       });
-      if (response.ok) enabled = (await response.json())?.enabled === true;
+      if (response.ok) {
+        const status = await response.json();
+        enabled = status?.enabled === true && status.config?.enable_dag !== false;
+      }
     } catch {
       // Leave the original page usable when the extension is unavailable.
     }

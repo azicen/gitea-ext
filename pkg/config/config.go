@@ -10,6 +10,7 @@ import (
 
 // Config holds runtime configuration parsed from environment variables.
 type Config struct {
+	SQLitePath        string
 	ManagedTopic      string
 	ReconcileInterval time.Duration
 	ListenAddr        string
@@ -28,6 +29,7 @@ type Config struct {
 // Load parses configuration from environment variables with sensible defaults.
 func Load() (Config, error) {
 	cfg := Config{
+		SQLitePath:    envOr("SQLITE_PATH", "./data/gitea-ext.db"),
 		ListenAddr:    envOr("LISTEN_ADDR", ":8080"),
 		BasePath:      normalizeBasePath(envOr("BASE_PATH", "/_ext/dag")),
 		GiteaBaseURL:  strings.TrimRight(envOr("GITEA_BASE_URL", "http://gitea:3000"), "/"),

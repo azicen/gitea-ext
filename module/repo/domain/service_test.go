@@ -1,9 +1,12 @@
-package dag
+package domain_test
 
 import (
 	"context"
 	"encoding/json"
-	"gitea-ext/internal/gitea"
+	. "gitea-ext/module/repo/domain"
+	"gitea-ext/module/repo/infras"
+	"gitea-ext/pkg/gitea"
+	"gitea-ext/pkg/gorm"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,7 +57,7 @@ func TestManagedRepos(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			s := NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute).WithManagedTopic(" ActivityNetworkDiagram ")
+			s := NewService(database(t), gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute, " ActivityNetworkDiagram ")
 			ctx := context.Background()
 			created, updated, err := s.ReconcileAllManagedRepos(ctx)
 			if err != nil || updated != 0 {
@@ -98,24 +101,89 @@ func TestManagedRepos(t *testing.T) {
 	}
 }
 
-func TestManagedStatus(t *testing.T) {
-	it := gitea.Issue{Number: 1, State: "open"}
-	for _, tc := range []struct {
-		labels []string
-		col    string
-		want   NodeStatus
-	}{
-		{[]string{" Status/Doing ", "blocked"}, "阻塞", StatusDoing},
-		{[]string{"status/doing", "STATUS/BLOCKED", "doing"}, "进行中", StatusBlocked},
-		{[]string{"status:doing"}, "", StatusDoing},
-	} {
-		if got := computeStatus(it, tc.labels, tc.col, nil, nil); got != tc.want {
-			t.Error(got)
+func database(t *testing.T) ConfigRepository {
+	db, e := gorm.Open(":memory:")
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { gorm.Close(db) })
+	if e = infras.AutoMigrate(db); e != nil {
+		t.Fatal(e)
+	}
+	return infras.NewRepository(db)
+}
+
+type fake struct {
+	GiteaGateway
+	reads int
+	refs  []gitea.RepoRef
+}
+
+func (*fake) HasStaticToken() bool { return true }
+func (*fake) ListRepoTopics(context.Context, string, string, gitea.AuthHeaders) ([]string, error) {
+	return []string{"ACTIVITYNETWORKDIAGRAM"}, nil
+}
+
+func (f *fake) ListAccessibleRepos(context.Context, gitea.AuthHeaders) ([]gitea.RepoRef, error) {
+	return f.refs, nil
+}
+
+func (*fake) SearchReposByTopic(context.Context, string, gitea.AuthHeaders) ([]gitea.RepoRef, error) {
+	return []gitea.RepoRef{{Owner: "Alice", Name: "Demo"}}, nil
+}
+
+func (f *fake) ListLabels(context.Context, string, string, gitea.AuthHeaders) ([]gitea.Label, error) {
+	f.reads++
+	return nil, nil
+}
+
+func (*fake) CreateLabel(context.Context, string, string, gitea.CreateLabelOption, gitea.AuthHeaders) (gitea.Label, error) {
+	return gitea.Label{}, nil
+}
+
+func TestOverrides(t *testing.T) {
+	g := &fake{refs: []gitea.RepoRef{{Owner: "alice", Name: "demo"}}}
+	s := NewService(database(t), g, time.Minute, "activitynetworkdiagram")
+	ctx := context.Background()
+	a := gitea.AuthHeaders{}
+	status := func() RepoStatus {
+		st, e := s.GetRepoStatus(ctx, "alice", "demo", false, a)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return st
+	}
+	if st := status(); !st.Enabled || st.Source != "topic" {
+		t.Fatal(st)
+	}
+	list := func(source string) {
+		items, e := s.ListManagedRepos(ctx, a)
+		if e != nil || len(items) != 1 || items[0].Source != source {
+			t.Fatal(items, e)
 		}
 	}
-	a := gitea.ProjectAssignments{ByProject: map[int64]map[int64]string{2: {1: "In Progress"}}}
-	g := BuildGraphWithProjects("alice", "demo", 0, "repo", "https://git.example.com", []gitea.Issue{it}, nil, a, time.Now())
-	if len(g.Nodes) != 1 || g.Nodes[0].Column != "In Progress" || g.Nodes[0].Status != StatusDoing {
-		t.Fatal(g.Nodes)
+	list("topic")
+	cfg := RepoConfig{Owner: " Alice ", Repo: "Demo"}
+	save := func() {
+		if _, _, e := s.SaveConfig(ctx, cfg, a); e != nil {
+			t.Fatal(e)
+		}
+	}
+	save()
+	if st := status(); st.Enabled || st.Source != "db" {
+		t.Fatal(st)
+	}
+	g.refs = nil
+	list("db")
+	cfg.Enabled = true
+	save()
+	if _, _, e := s.ReconcileAllManagedRepos(ctx); e != nil || g.reads != 0 {
+		t.Fatal(g.reads, e)
+	}
+	cfg.EnableLabelGuard = true
+	save()
+	created, _, e := s.ReconcileAllManagedRepos(ctx)
+	if e != nil || created != 2 || g.reads != 2 {
+		t.Fatal(created, g.reads, e)
 	}
 }

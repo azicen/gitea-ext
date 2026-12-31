@@ -416,6 +416,7 @@ type CreateLabelOption struct {
 	Exclusive   bool   `json:"exclusive"`
 	IsArchived  bool   `json:"is_archived"`
 }
+
 type RepoRef struct{ Owner, Name, FullName string }
 
 func repoPath(owner, repo string) string {
@@ -429,6 +430,15 @@ func (c *Client) ListRepoTopics(ctx context.Context, owner, repo string, auth Au
 }
 
 func (c *Client) SearchReposByTopic(ctx context.Context, topic string, auth AuthHeaders) ([]RepoRef, error) {
+	return c.searchRepos(ctx, "topic=true&q="+url.QueryEscape(topic)+"&", auth)
+}
+
+func (c *Client) ListAccessibleRepos(ctx context.Context, auth AuthHeaders) ([]RepoRef, error) {
+	return c.searchRepos(ctx, "", auth)
+}
+
+func (c *Client) searchRepos(ctx context.Context, filter string, auth AuthHeaders) ([]RepoRef, error) {
+	seen := map[string]bool{}
 	var repos []RepoRef
 	for page := 1; ; page++ {
 		var result struct {
@@ -439,7 +449,7 @@ func (c *Client) SearchReposByTopic(ctx context.Context, topic string, auth Auth
 				Owner    struct{ Login, Username string }
 			}
 		}
-		path := fmt.Sprintf("/api/v1/repos/search?topic=true&q=%s&limit=%d&page=%d", url.QueryEscape(topic), defaultPageSize, page)
+		path := fmt.Sprintf("/api/v1/repos/search?%slimit=%d&page=%d", filter, defaultPageSize, page)
 		if err := c.getJSON(ctx, path, auth, &result); err != nil {
 			return nil, err
 		}
@@ -454,11 +464,18 @@ func (c *Client) SearchReposByTopic(ctx context.Context, topic string, auth Auth
 			if owner == "" {
 				owner, _, _ = strings.Cut(r.FullName, "/")
 			}
-			if owner != "" && r.Name != "" {
+			if r.Name == "" {
+				_, r.Name, _ = strings.Cut(r.FullName, "/")
+			}
+			r.FullName = owner + "/" + r.Name
+			key := strings.ToLower(r.FullName)
+			if owner != "" && r.Name != "" && !seen[key] {
+				seen[key] = true
 				repos = append(repos, RepoRef{Owner: owner, Name: r.Name, FullName: r.FullName})
 			}
 		}
 		if len(result.Data) < defaultPageSize {
+			sort.Slice(repos, func(i, j int) bool { return repos[i].FullName < repos[j].FullName })
 			return repos, nil
 		}
 	}
@@ -482,9 +499,11 @@ func (c *Client) ListLabels(ctx context.Context, owner, repo string, auth AuthHe
 func (c *Client) CreateLabel(ctx context.Context, owner, repo string, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
 	return c.writeLabel(ctx, http.MethodPost, repoPath(owner, repo)+"/labels", opt, auth)
 }
+
 func (c *Client) EditLabel(ctx context.Context, owner, repo string, id int64, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
 	return c.writeLabel(ctx, http.MethodPatch, fmt.Sprintf("%s/labels/%d", repoPath(owner, repo), id), opt, auth)
 }
+
 func (c *Client) writeLabel(ctx context.Context, method, path string, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
 	payload, err := json.Marshal(opt)
 	if err != nil {

@@ -1,16 +1,29 @@
 # gitea-ext
 
-面向 Gitea 的轻量无状态活动网络图（DAG）可视化与 `ready` 任务队列服务（Go 单二进制 + `go:embed` React Flow 前端）。
+面向 Gitea 的轻量活动网络图（DAG）可视化与 `ready` 任务队列服务（Go 单二进制 + `go:embed` React Flow 前端）。
 
 ## 功能
 
-- **实时拉取 Gitea 原生数据**：无数据库，直接调用 Gitea REST API v1 读取 Issues、`/dependencies`、Projects 列。
+- **实时拉取 Gitea 原生数据**：直接调用 Gitea REST API v1 读取 Issues、`/dependencies`、Projects 列。
 - **自动状态分类**：已关闭的任务为 `done`。开放任务先看独占标签，再看旧标签和看板列。其余任务有未关闭的前置依赖时为 `todo`，否则为 `ready`。
 - **环检测**：自动标记循环依赖节点并顶部告警。
 - **AI 调度接口**：`GET /api/v1/ready?owner=<o>&repo=<r>&project=<id>` 直接返回当前可并行启动的任务列表。
 - **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl` 与 `gitea-ext-embed.js`，在 Gitea 看板/工单页挂载「活动网络图」切换按钮，支持 `?view=dag` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
 
-## 按仓库开启活动网络图
+## 全局仓库管理
+
+访问 `https://git.example.com/_ext/dag/admin`，搜索仓库或手动输入 `alice` 和 `demo` 添加空仓库。总开关决定是否启用仓库，活动网络图和标签守护可独立控制。保存后数据库配置优先，即使仓库带有匹配主题，也可以显式关闭。标签修复失败时，配置仍然保存，可在权限恢复后点击「立即修复标签」。
+
+管理接口合并可访问仓库和全部已保存配置。服务仅校验写请求的来源，未内置管理员身份认证。部署时请在反向代理限制管理页和 `/api/v1/admin/repos` 及其子路径（包括带挂载前缀的路径），仅允许可信管理员访问。使用静态令牌时尤其要限制服务访问范围。
+
+## 目录结构
+
+- `pkg/` 提供配置、SQLite 连接、Gitea 客户端、注入工具和 HTTP 路由。
+- `module/repo/` 的 `domain/` 处理仓库状态与标签规则，`infras/` 实现 GORM 存储，`interfaces/` 处理 HTTP 请求，`server/` 负责定时巡检。
+- `module/dag/` 的 `domain/` 构建依赖图，`interfaces/` 处理图、就绪队列、依赖和 Webhook 请求，`infras/` 复用 `pkg/gitea/` 访问上游。各模块通过 `di.go` 手动装配。
+- `web/src/features/` 分离管理页和活动网络图。
+
+## 未保存配置时按主题开启活动网络图
 
 1. 部署服务和嵌入脚本。若需自动维护标签，请配置能读取仓库并管理标签的 `GITEA_TOKEN`。
 2. 在 https://git.example.com/alice/demo 的仓库首页添加 Topic `ActivityNetworkDiagram`（Gitea 会转为小写 `activitynetworkdiagram`，匹配忽略大小写）并保存。脚本会在约 700 毫秒后重新检查，显示「活动网络图」入口。`activitynetworkdiagram-extra` 不匹配。
@@ -18,7 +31,7 @@
 
 服务自动创建或修复两个独占标签，包括名称、颜色、描述、独占和归档状态。给工单选择 `status/doing`（进行中，`#0969da`）或 `status/blocked`（阻塞，`#cf222e`）。若两者同时存在，阻塞优先。没有独占状态标签时，先识别 `status:blocked`、`blocked` 或 Blocked / 阻塞列，再识别 `status:doing`、`doing` 或 In Progress / 进行中 / doing 列。全仓库视图使用主看板列。
 
-配置静态 Token 后，访问仓库状态接口或查看图会触发检查，成功后同一仓库冷却 60 秒。访问 `https://git.example.com/_ext/dag/api/v1/repo-status?owner=alice&repo=demo&refresh=1` 可跳过缓存和冷却。返回的 `enabled` 表示 Topic 是否启用，标签写入失败仅记日志。
+配置静态 Token 后，访问仓库状态接口或查看图会触发检查，成功后同一仓库冷却 60 秒。访问 `https://git.example.com/_ext/dag/api/v1/repo-status?owner=alice&repo=demo&refresh=1` 可跳过缓存和冷却。返回的 `enabled` 表示仓库最终启用状态，标签写入失败仅记日志。
 
 ## 本地开发与构建
 
@@ -60,13 +73,14 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 |---|---|---|
 | `LISTEN_ADDR` | `:8080` | 监听地址 |
 | `BASE_PATH` | `/_ext/dag` | 挂载路径前缀（服务同时兼容直接访问 `/` 与带前缀访问） |
-| `GITEA_BASE_URL` | `http://gitea:3000` | 后端请求 Gitea API 的地址（集群内网地址） |
+| `GITEA_BASE_URL` | `容器内服务地址` | 后端请求 Gitea API 的地址（集群内网地址） |
 | `GITEA_PUBLIC_URL` | 同 `GITEA_BASE_URL` | 点击节点跳转 Gitea Issue 使用的公网地址 |
 | `GITEA_TOKEN` | 空 | 可选静态 Token；为空时自动透传浏览器的 `Cookie`/`Authorization`（不缓存以防串权） |
 | `GITEA_CLI_PATH` | 空 | 可选本机已登录 `gt` CLI 路径（仅限本地免 Token 只读预览） |
 | `INJECT_CUSTOM_DIR` | 空 | 可选；设置后启动服务前自动执行一次 `inject` |
-| `MANAGED_TOPIC` | `activitynetworkdiagram` | 去除首尾空白并转小写。显式设为空时所有仓库启用，停止按 Topic 巡检 |
-| `RECONCILE_INTERVAL_SECONDS` | `300` | 非负整数。配置静态 Token 和非空 Topic 时启动即巡检，之后按此秒数重复。设为 0 关闭后台巡检，保留按需检查 |
+| `SQLITE_PATH` | `./data/gitea-ext.db` | 仓库配置文件，自动建目录和表。容器部署请挂载持久化目录 |
+| `MANAGED_TOPIC` | `activitynetworkdiagram` | 去除首尾空白并转小写。显式设为空时未配置的仓库启用，停止按 Topic 巡检 |
+| `RECONCILE_INTERVAL_SECONDS` | `300` | 非负整数。配置静态 Token 时启动即巡检，首次失败每隔 5 秒重试，最多重试 3 次，之后按此秒数重复。设为 0 关闭后台巡检，保留按需检查 |
 | `CACHE_TTL_SECONDS` | `30` | 仅在配置 `GITEA_TOKEN` 或 `GITEA_CLI_PATH` 时生效的内存缓存秒数 |
 | `WEBHOOK_SECRET` | 空 | 可选 Gitea Webhook HMAC-SHA256 签名密钥 |
 | `DEFAULT_OWNER` / `DEFAULT_REPO` / `DEFAULT_PROJECT` | 空 | API 省略查询参数时的默认值 |
@@ -74,6 +88,6 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 ## 嵌入 Gitea（生产部署参考）
 
 1. 将 `deploy/k8s-gitea-ext.yaml` 中的域名、命名空间和镜像按需替换后部署到集群（`HTTPRoute` 将 `git.example.com/_ext/dag` 转发到 `gitea-ext:8080`）。
-2. 在 Gitea StatefulSet 中添加 `initContainer`（见 `deploy/k8s-gitea-ext.yaml` 底部示例），通过 `gitea-ext inject --custom-dir /var/lib/gitea/custom` 自动幂等写入 `footer.tmpl` 与 `gitea-ext-embed.js`（也可手动挂载 `deploy/footer.tmpl` 与 `deploy/gitea-ext-embed.js`）。
+2. 在 Gitea StatefulSet 中添加 `initContainer`（见 `deploy/k8s-gitea-ext.yaml` 底部示例），通过 `gitea-ext inject --custom-dir <custom-dir>` 自动幂等写入 `footer.tmpl` 与 `gitea-ext-embed.js`（也可手动挂载 `deploy/footer.tmpl` 与 `deploy/gitea-ext-embed.js`）。
 3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效；为仓库添加 `ActivityNetworkDiagram` Topic 后访问 `https://git.example.com/alice/demo/projects/1` 即可点击顶部「活动网络图」无缝切换至 `?view=dag`。
 4. 如需实时刷新缓存，可在 Gitea 仓库中添加 Webhook 指向 `https://git.example.com/_ext/dag/api/v1/webhook`（勾选 Issues 事件）。

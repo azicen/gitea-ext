@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"bytes"
@@ -11,9 +11,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"gitea-ext/internal/config"
-	"gitea-ext/internal/dag"
-	"gitea-ext/internal/gitea"
+	dagmodule "gitea-ext/module/dag"
+	dag "gitea-ext/module/dag/domain"
+	"gitea-ext/module/repo"
+	"gitea-ext/pkg/config"
+	"gitea-ext/pkg/gitea"
+	"gitea-ext/pkg/gorm"
+	"gitea-ext/pkg/server"
 )
 
 func TestHandlers(t *testing.T) {
@@ -62,11 +66,13 @@ func TestHandlers(t *testing.T) {
 		CacheTTL:       time.Minute,
 	}
 	client := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken)
-	svc := dag.NewService(client, cfg.CacheTTL)
+	mod := dagmodule.NewModule(client, nil, cfg)
+	svc := mod.Service
 	staticFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<html>ok</html>")},
 	}
-	h := NewHandler(cfg, svc, staticFS)
+	h := server.NewHandler(cfg, staticFS)
+	mod.Controller.Register(h)
 
 	for _, endpoint := range []string{"dag", "ready"} {
 		rec := httptest.NewRecorder()
@@ -167,7 +173,7 @@ func TestHandlers(t *testing.T) {
 	}
 
 	// 7. Static index served directly at "/" and "/_ext/dag/" without redirect loops.
-	for _, p := range []string{"/", "/_ext/dag/"} {
+	for _, p := range []string{"/", "/_ext/dag/", "/admin", "/_ext/dag/admin", "/_ext/dag/admin/"} {
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code != http.StatusOK || rec.Body.String() != "<html>ok</html>" {
@@ -175,9 +181,14 @@ func TestHandlers(t *testing.T) {
 		}
 	}
 }
+
 func TestRepoStatus(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/repos/alice/demo/labels" {
+			w.WriteHeader(403)
+			return
+		}
 		if r.URL.Path != "/api/v1/repos/alice/demo/topics" {
 			t.Error(r.URL)
 			w.WriteHeader(500)
@@ -193,8 +204,7 @@ func TestRepoStatus(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	svc := dag.NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute)
-	h := NewHandler(config.Config{ManagedTopic: "activitynetworkdiagram"}, svc, fstest.MapFS{})
+	h := repoHandler(t, srv.URL)
 	for _, tc := range []struct {
 		query   string
 		status  int
@@ -220,5 +230,47 @@ func TestRepoStatus(t *testing.T) {
 				t.Fatal(w.Body.String())
 			}
 		}
+	}
+}
+
+func repoHandler(t *testing.T, url string) *server.Handler {
+	db, e := gorm.Open(":memory:")
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { gorm.Close(db) })
+	cfg := config.Config{BasePath: "/_ext/dag", ManagedTopic: "activitynetworkdiagram", CacheTTL: time.Minute}
+	m, e := repo.NewModule(db, gitea.NewClient(url, url, "token"), cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	h := server.NewHandler(cfg, nil)
+	m.Controller.Register(h)
+	return h
+}
+
+func TestAdmin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/repos/search" {
+			w.Write([]byte(`{"ok":true,"data":[]}`))
+			return
+		}
+		w.WriteHeader(403)
+	}))
+	defer srv.Close()
+	h := repoHandler(t, srv.URL)
+	for _, tc := range []struct{ method, path, match string }{
+		{"PUT", "/alice/demo", "reconcile_error"}, {"GET", "", "alice/demo"}, {"POST", "/alice/demo/reconcile", "标签修复失败"}} {
+		req := httptest.NewRequest(tc.method, "/_ext/dag/api/v1/admin/repos"+tc.path, strings.NewReader(`{"enabled":true,"enable_label_guard":true}`))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), tc.match) || (tc.method != "POST" && rec.Code != 200) {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+	req := httptest.NewRequest("PUT", "/", nil)
+	req.Header.Set("Origin", "https://git.example.com")
+	if server.CheckSameOrigin(req) == nil {
+		t.Fatal("accepted foreign origin")
 	}
 }

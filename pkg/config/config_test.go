@@ -29,3 +29,13 @@ func TestManagedConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLitePath(t *testing.T) {
+	for raw, want := range map[string]string{" ": "./data/gitea-ext.db", " demo.db ": "demo.db"} {
+		t.Setenv("SQLITE_PATH", raw)
+		cfg, e := Load()
+		if e != nil || cfg.SQLitePath != want {
+			t.Fatal(cfg.SQLitePath, e)
+		}
+	}
+}

@@ -1,0 +1,22 @@
+.admin-page { height: 100dvh; overflow: auto; background: var(--bg); color: var(--text); }
+.admin-page section { max-width: 1040px; margin: auto; padding: 4vh 20px; }
+.admin-page :is(header, article, form, label) { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.admin-page header { justify-content: space-between; margin: 14px 0; }
+.admin-page h1 { font-size: clamp(21px, 3vw, 28px); margin: 0 0 10px; }
+.admin-page :is(form, article) { margin: 12px 0; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.admin-page form { margin: 26px 0; }
+.admin-page article div { flex: 1 1 240px; overflow-wrap: anywhere; }
+.admin-page :is(input, button) { font: inherit; background: var(--surface); color: inherit; padding: 8px 12px; border: 1px solid var(--border); border-radius: 7px; }
+.admin-page button { cursor: pointer; color: var(--accent); }
+.admin-page form button { background: #0969da; color: white; }
+.admin-page button:disabled { opacity: .5; cursor: default; }
+.admin-page button:hover:enabled { border-color: var(--accent); box-shadow: var(--shadow); }
+.admin-page :is(span, code) { background: var(--doing-bg); color: var(--accent); border-radius: 6px; padding: 3px 7px; margin-left: 8px; font-size: 13px; }
+.admin-page a { display: block; margin-top: 9px; color: var(--accent); font-size: 14px; }
+.admin-page label { gap: 6px; font-size: 14px; }
+.admin-page input[role=switch] { appearance: none; padding: 3px; border: none; border-radius: 20px; background: var(--todo); width: 34px; cursor: pointer; }
+.admin-page input[role=switch]::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: white; }
+.admin-page input:checked { background: #0969da; }
+.admin-page input:checked::before { transform: translateX(14px); }
+.admin-page p { position: sticky; top: 8px; z-index: 1; background: var(--done-bg); color: var(--done); padding: 14px; border-radius: 8px; }
+.admin-page .warning { color: var(--blocked); background: var(--blocked-bg); }

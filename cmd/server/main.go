@@ -12,11 +12,13 @@ import (
 	"syscall"
 	"time"
 
-	"gitea-ext/internal/config"
-	"gitea-ext/internal/dag"
-	"gitea-ext/internal/gitea"
-	"gitea-ext/internal/inject"
-	"gitea-ext/internal/server"
+	"gitea-ext/module/dag"
+	"gitea-ext/module/repo"
+	"gitea-ext/pkg/config"
+	"gitea-ext/pkg/gitea"
+	"gitea-ext/pkg/gorm"
+	"gitea-ext/pkg/inject"
+	"gitea-ext/pkg/server"
 	"gitea-ext/web"
 )
 
@@ -40,6 +42,11 @@ func main() {
 		log.Fatalf("load config: %v", err)
 	}
 
+	db, err := gorm.Open(cfg.SQLitePath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer gorm.Close(db)
 	staticFS, err := web.DistFS()
 	if err != nil {
 		log.Fatalf("load embedded web assets: %v", err)
@@ -47,9 +54,14 @@ func main() {
 
 	giteaClient := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken).
 		WithCLIPath(cfg.GiteaCLIPath)
-	dagSvc := dag.NewService(giteaClient, cfg.CacheTTL).WithManagedTopic(cfg.ManagedTopic)
-	handler := server.NewHandler(cfg, dagSvc, staticFS)
-
+	repoMod, err := repo.NewModule(db, giteaClient, cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	dagMod := dag.NewModule(giteaClient, repoMod.Service, cfg)
+	handler := server.NewHandler(cfg, staticFS)
+	repoMod.Controller.Register(handler)
+	dagMod.Controller.Register(handler)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,
@@ -66,24 +78,10 @@ func main() {
 
 	runCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if cfg.ReconcileInterval > 0 && cfg.GiteaToken != "" && cfg.ManagedTopic != "" {
-		go func() {
-			ticker := time.NewTicker(cfg.ReconcileInterval)
-			defer ticker.Stop()
-			for {
-				ctx, cancel := context.WithTimeout(runCtx, 30*time.Second)
-				created, updated, err := dagSvc.ReconcileAllManagedRepos(ctx)
-				cancel()
-				if created+updated > 0 || err != nil {
-					log.Printf("label reconciliation created=%d updated=%d error=%v", created, updated, err)
-				}
-				select {
-				case <-runCtx.Done():
-					return
-				case <-ticker.C:
-				}
-			}
-		}()
+	if cfg.ReconcileInterval > 0 && cfg.GiteaToken != "" {
+		done := make(chan struct{})
+		go func() { defer close(done); repoMod.Reconciler.Run(runCtx) }()
+		defer func() { <-done }()
 	}
 	<-runCtx.Done()
 

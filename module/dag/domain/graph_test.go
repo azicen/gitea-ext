@@ -1,8 +1,9 @@
-package dag
+package domain
 
 import (
 	"context"
 	"encoding/json"
+	"gitea-ext/module/dag/infras"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"gitea-ext/internal/gitea"
+	"gitea-ext/pkg/gitea"
 )
 
 func TestBuildGraphStatuses(t *testing.T) {
 	issues := []gitea.Issue{
-		{Number: 1, Title: "T1", State: "closed", HTMLURL: "http://internal-gitea:3000/alice/demo/issues/1", Milestone: &gitea.Milestone{Title: "REQ-000"}},
+		{Number: 1, Title: "T1", State: "closed", HTMLURL: "https://git.example.com/alice/demo/issues/1", Milestone: &gitea.Milestone{Title: "REQ-000"}},
 		{Number: 2, Title: "T2", State: "open", Milestone: &gitea.Milestone{Title: "REQ-000"}},
 		{Number: 3, Title: "T3", State: "open", Milestone: &gitea.Milestone{Title: "REQ-001"}},
 		{Number: 4, Title: "T4", State: "open", Milestone: &gitea.Milestone{Title: "REQ-001"}},
@@ -139,7 +140,7 @@ func TestServiceCacheAndInvalidate(t *testing.T) {
 	if err != nil || assignments.PrimaryProject[2].ID != 1 || assignments.ByProject[2][2] != "To Do" {
 		t.Fatalf("assignments: %+v, %v", assignments, err)
 	}
-	svc := NewService(client, time.Minute)
+	svc := NewService(infras.Repository{Client: client}, time.Minute)
 
 	// First call populates cache.
 	if _, err := svc.GetGraph(context.Background(), "alice", "demo", 2, "repo", false, gitea.AuthHeaders{}); err != nil {
@@ -184,5 +185,27 @@ func TestProjectBoundary(t *testing.T) {
 	up, local, down := g.Nodes[0], g.Nodes[1], g.Nodes[2]
 	if !up.External || up.ProjectID != 1 || up.ProjectTitle != "A" || up.HiddenUpstream != 1 || up.HiddenDownstream != 0 || local.ProjectID != 2 || local.Status != StatusTodo || !down.External || down.HiddenDownstream != 1 || down.HiddenUpstream != 0 {
 		t.Fatalf("%+v", g.Nodes)
+	}
+}
+
+func TestManagedStatus(t *testing.T) {
+	it := gitea.Issue{Number: 1, State: "open"}
+	for _, tc := range []struct {
+		labels []string
+		col    string
+		want   NodeStatus
+	}{
+		{[]string{" Status/Doing ", "blocked"}, "阻塞", StatusDoing},
+		{[]string{"status/doing", "STATUS/BLOCKED", "doing"}, "进行中", StatusBlocked},
+		{[]string{"status:doing"}, "", StatusDoing},
+	} {
+		if got := computeStatus(it, tc.labels, tc.col, nil, nil); got != tc.want {
+			t.Error(got)
+		}
+	}
+	a := gitea.ProjectAssignments{ByProject: map[int64]map[int64]string{2: {1: "In Progress"}}}
+	g := BuildGraphWithProjects("alice", "demo", 0, "repo", "https://git.example.com", []gitea.Issue{it}, nil, a, time.Now())
+	if len(g.Nodes) != 1 || g.Nodes[0].Column != "In Progress" || g.Nodes[0].Status != StatusDoing {
+		t.Fatal(g.Nodes)
 	}
 }
