@@ -1,0 +1,317 @@
+package gitea
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	defaultPageSize    = 50
+	defaultConcurrency = 8
+)
+
+// AuthHeaders carries optional browser-originated headers passed through
+// when the server does not have a static GITEA_TOKEN configured.
+type AuthHeaders struct {
+	Cookie        string
+	Authorization string
+}
+
+// Label represents a Gitea issue label.
+type Label struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+// Milestone represents a Gitea milestone attached to an issue.
+type Milestone struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"`
+}
+
+// Issue represents a Gitea issue item returned by REST API v1.
+type Issue struct {
+	ID        int64      `json:"id"`
+	Number    int64      `json:"number"`
+	Title     string     `json:"title"`
+	State     string     `json:"state"`
+	HTMLURL   string     `json:"html_url"`
+	Labels    []Label    `json:"labels"`
+	Milestone *Milestone `json:"milestone"`
+	UpdatedAt string     `json:"updated_at"`
+}
+
+// ProjectColumn represents a column of a Gitea repository project board.
+type ProjectColumn struct {
+	ID      int64  `json:"id"`
+	Title   string `json:"title"`
+	Color   string `json:"color"`
+	Sorting int    `json:"sorting"`
+	Default bool   `json:"default"`
+}
+
+// Client is a lightweight Gitea REST v1 client built on net/http.
+type Client struct {
+	baseURL     string
+	publicURL   string
+	token       string
+	cliPath     string
+	httpClient  *http.Client
+	concurrency int
+}
+
+// NewClient constructs a Gitea API client.
+func NewClient(baseURL, publicURL, token string) *Client {
+	if publicURL == "" {
+		publicURL = baseURL
+	}
+	return &Client{
+		baseURL:   strings.TrimRight(baseURL, "/"),
+		publicURL: strings.TrimRight(publicURL, "/"),
+		token:     strings.TrimSpace(token),
+		httpClient: &http.Client{
+			Timeout: 15 * time.Second,
+		},
+		concurrency: defaultConcurrency,
+	}
+}
+
+// PublicURL returns the configured public-facing Gitea base URL.
+func (c *Client) PublicURL() string {
+	return c.publicURL
+}
+
+// WithCLIPath enables local read-only requests via the authenticated Gitea CLI (gt)
+// when no static GITEA_TOKEN is configured.
+func (c *Client) WithCLIPath(path string) *Client {
+	c.cliPath = strings.TrimSpace(path)
+	return c
+}
+
+// HasStaticToken reports whether the client uses a server-side credential (token or CLI).
+func (c *Client) HasStaticToken() bool {
+	return c.token != "" || c.cliPath != ""
+}
+
+// ListIssues fetches all issues (excluding pull requests) for owner/repo.
+func (c *Client) ListIssues(ctx context.Context, owner, repo string, auth AuthHeaders) ([]Issue, error) {
+	var all []Issue
+	for page := 1; ; page++ {
+		q := url.Values{}
+		q.Set("state", "all")
+		q.Set("type", "issues")
+		q.Set("limit", strconv.Itoa(defaultPageSize))
+		q.Set("page", strconv.Itoa(page))
+
+		path := fmt.Sprintf("/api/v1/repos/%s/%s/issues?%s", url.PathEscape(owner), url.PathEscape(repo), q.Encode())
+		var batch []Issue
+		if err := c.getJSON(ctx, path, auth, &batch); err != nil {
+			return nil, fmt.Errorf("list issues page %d: %w", page, err)
+		}
+		all = append(all, batch...)
+		if len(batch) < defaultPageSize {
+			break
+		}
+	}
+	return all, nil
+}
+
+// ListDependencies fetches the issues that block the given issue index.
+func (c *Client) ListDependencies(ctx context.Context, owner, repo string, index int64, auth AuthHeaders) ([]Issue, error) {
+	path := fmt.Sprintf("/api/v1/repos/%s/%s/issues/%d/dependencies?limit=%d",
+		url.PathEscape(owner), url.PathEscape(repo), index, defaultPageSize)
+	var deps []Issue
+	if err := c.getJSON(ctx, path, auth, &deps); err != nil {
+		return nil, fmt.Errorf("list dependencies for #%d: %w", index, err)
+	}
+	return deps, nil
+}
+
+// ListDependenciesBatch fetches dependencies for multiple issue numbers concurrently.
+func (c *Client) ListDependenciesBatch(ctx context.Context, owner, repo string, indices []int64, auth AuthHeaders) (map[int64][]Issue, error) {
+	result := make(map[int64][]Issue, len(indices))
+	if len(indices) == 0 {
+		return result, nil
+	}
+
+	workers := c.concurrency
+	if workers <= 0 {
+		workers = defaultConcurrency
+	}
+	if workers > len(indices) {
+		workers = len(indices)
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	jobs := make(chan int64, len(indices))
+	for _, idx := range indices {
+		jobs <- idx
+	}
+	close(jobs)
+
+	var (
+		mu       sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				deps, err := c.ListDependencies(ctx, owner, repo, idx, auth)
+				if err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+						cancel()
+					}
+					mu.Unlock()
+					return
+				}
+				mu.Lock()
+				result[idx] = deps
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return result, nil
+}
+
+// ProjectColumnMap fetches project board columns and returns a map of issue number -> column title.
+func (c *Client) ProjectColumnMap(ctx context.Context, owner, repo string, projectID int64, auth AuthHeaders) (map[int64]string, []ProjectColumn, error) {
+	colPath := fmt.Sprintf("/api/v1/repos/%s/%s/projects/%d/columns",
+		url.PathEscape(owner), url.PathEscape(repo), projectID)
+	var columns []ProjectColumn
+	if err := c.getJSON(ctx, colPath, auth, &columns); err != nil {
+		return nil, nil, fmt.Errorf("list project %d columns: %w", projectID, err)
+	}
+
+	issueCols := make(map[int64]string)
+	for _, col := range columns {
+		for page := 1; ; page++ {
+			q := url.Values{}
+			q.Set("limit", strconv.Itoa(defaultPageSize))
+			q.Set("page", strconv.Itoa(page))
+			path := fmt.Sprintf("/api/v1/repos/%s/%s/projects/%d/columns/%d/issues?%s",
+				url.PathEscape(owner), url.PathEscape(repo), projectID, col.ID, q.Encode())
+			var items []Issue
+			if err := c.getJSON(ctx, path, auth, &items); err != nil {
+				return nil, nil, fmt.Errorf("list project column %d issues: %w", col.ID, err)
+			}
+			for _, it := range items {
+				issueCols[it.Number] = col.Title
+			}
+			if len(items) < defaultPageSize {
+				break
+			}
+		}
+	}
+	return issueCols, columns, nil
+}
+
+func (c *Client) getJSON(ctx context.Context, path string, auth AuthHeaders, out any) error {
+	if c.token == "" && c.cliPath != "" {
+		return c.getJSONViaCLI(ctx, path, out)
+	}
+	reqURL := c.baseURL + path
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "token "+c.token)
+	} else {
+		if auth.Authorization != "" {
+			req.Header.Set("Authorization", auth.Authorization)
+		}
+		if auth.Cookie != "" {
+			req.Header.Set("Cookie", auth.Cookie)
+		}
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg := strings.TrimSpace(string(body))
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return &APIError{StatusCode: resp.StatusCode, Path: path, Message: msg}
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	return json.Unmarshal(body, out)
+}
+
+func (c *Client) getJSONViaCLI(ctx context.Context, path string, out any) error {
+	rel := strings.TrimPrefix(path, "/api/v1/")
+	cmd := exec.CommandContext(ctx, c.cliPath, "api", rel)
+	body, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		msg := err.Error()
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			msg = strings.TrimSpace(string(exitErr.Stderr))
+			if len(msg) > 200 {
+				msg = msg[:200]
+			}
+		}
+		return fmt.Errorf("gt api %s failed: %s", rel, msg)
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	return json.Unmarshal(body, out)
+}
+
+// APIError captures non-2xx responses from Gitea.
+type APIError struct {
+	StatusCode int
+	Path       string
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("gitea API %s returned HTTP %d: %s", e.Path, e.StatusCode, e.Message)
+}
+
+// IsStatus reports whether err wraps an APIError with the specified HTTP status code.
+func IsStatus(err error, status int) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode == status
+	}
+	return false
+}

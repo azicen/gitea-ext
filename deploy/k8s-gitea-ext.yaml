@@ -1,0 +1,112 @@
+# 参考清单：仅作示例生成，未自动 apply 到集群
+# 部署前请替换镜像地址，并按需决定是否配置 GITEA_TOKEN Secret
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitea-ext
+  namespace: gitea
+  labels:
+    app: gitea-ext
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gitea-ext
+  template:
+    metadata:
+      labels:
+        app: gitea-ext
+    spec:
+      containers:
+        - name: gitea-ext
+          image: ghcr.io/azicen/gitea-ext:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LISTEN_ADDR
+              value: ":8080"
+            - name: BASE_PATH
+              value: "/_ext/dag"
+            - name: GITEA_BASE_URL
+              value: "http://gitea:3000"
+            - name: GITEA_PUBLIC_URL
+              value: "https://git.example.com"
+            - name: CACHE_TTL_SECONDS
+              value: "30"
+            # 若需要服务端统一只读 Token（供 Webhook / AI /api/v1/ready 调用），取消注释：
+            # - name: GITEA_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: gitea-ext-secret
+            #       key: token
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitea-ext
+  namespace: gitea
+  labels:
+    app: gitea-ext
+spec:
+  selector:
+    app: gitea-ext
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# 在 git.example.com 同域名下按路径挂载 /_ext/dag，实现同源无跨域 iframe 嵌入
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gitea-ext-dag
+  namespace: gitea
+  labels:
+    app: gitea-ext
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      namespace: kube-system
+      sectionName: websecure
+  hostnames:
+    - git.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /_ext/dag
+      backendRefs:
+        - name: gitea-ext
+          port: 8080
+---
+# 用法提示：自动注入 gitea-ext-embed.js 与 footer.tmpl 到 Gitea
+# 由于现有 pvc/gitea 为 ReadWriteOnce，推荐在 gitea StatefulSet 中添加以下 initContainer
+# （共用同一个 conf-volume，每次重启 Gitea 时自动幂等写入最新注入脚本）：
+#
+#   initContainers:
+#     - name: inject-gitea-ext
+#       image: ghcr.io/azicen/gitea-ext:latest
+#       args: ["inject", "--custom-dir", "/var/lib/gitea/custom"]
+#       volumeMounts:
+#         - name: conf-volume
+#           mountPath: /var/lib/gitea
