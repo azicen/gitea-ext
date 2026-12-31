@@ -12,6 +12,7 @@ interface Props {
   graph: DagGraph | null;
   close: () => void;
   openIssue: (url: string) => void;
+  navigateToIssue: (issue: DagNodeData) => void;
   focusIssue: (issue: DagNodeData) => void;
   fitCanvas: () => void;
   filterMilestone: (name: string) => void;
@@ -31,7 +32,7 @@ async function copyLink(issue: DagNodeData, notify: Props["notify"]) {
 }
 
 export function ContextMenu({
-  position, graph, close, openIssue, focusIssue, fitCanvas,
+  position, graph, close, openIssue, navigateToIssue, focusIssue, fitCanvas,
   filterMilestone, reset, refresh, notify,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -105,6 +106,7 @@ export function ContextMenu({
             window.open(`${base}/${encodeURIComponent(graph.owner)}/${encodeURIComponent(graph.repo)}/projects/${graph.project}`, "_blank", "noopener,noreferrer");
           })}
           <hr />
+          {issue.external && item("跳转到所属依赖图并高亮", () => navigateToIssue(issue))}
           {item("定位并高亮上下游链路", () => focusIssue(issue))}
           {links("前置依赖", "←", issue.depends_on)}
           {links("下游任务", "→", issue.blocks)}

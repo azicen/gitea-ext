@@ -1,6 +1,13 @@
 export type NodeStatus = "done" | "doing" | "ready" | "blocked" | "todo";
 
+export interface ProjectRef { id: number; title: string }
+
 export interface DagNodeData {
+  project_id?: number;
+  project_title?: string;
+  external?: boolean;
+  hidden_upstream?: number;
+  hidden_downstream?: number;
   id: number;
   number: number;
   title: string;
@@ -35,6 +42,9 @@ export interface DagGraph {
   owner: string;
   repo: string;
   project: number;
+  scope: "repo" | "project";
+  external_count: number;
+  projects: ProjectRef[];
   public_url: string;
   generated_at: string;
   has_cycle: boolean;

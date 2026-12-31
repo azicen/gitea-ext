@@ -106,6 +106,16 @@ func TestServiceCacheAndInvalidate(t *testing.T) {
 			_ = json.NewEncoder(w).Encode([]gitea.Issue{})
 		case r.URL.Path == "/api/v1/repos/alice/demo/issues/2/dependencies":
 			_ = json.NewEncoder(w).Encode([]gitea.Issue{{Number: 1}})
+		case r.URL.Path == "/api/v1/repos/alice/demo/projects":
+			q := r.URL.Query()
+			if q.Get("state") != "all" || q.Get("limit") != "50" || q.Get("page") != "1" {
+				t.Errorf("unexpected projects query %v", q)
+			}
+			_ = json.NewEncoder(w).Encode([]gitea.Project{{ID: 2, Title: "B"}, {ID: 1, Title: "A"}})
+		case r.URL.Path == "/api/v1/repos/alice/demo/projects/1/columns":
+			_ = json.NewEncoder(w).Encode([]gitea.ProjectColumn{{ID: 12, Title: "Doing"}})
+		case r.URL.Path == "/api/v1/repos/alice/demo/projects/1/columns/12/issues":
+			_ = json.NewEncoder(w).Encode([]gitea.Issue{{Number: 2}})
 		case r.URL.Path == "/api/v1/repos/alice/demo/projects/2/columns":
 			_ = json.NewEncoder(w).Encode([]gitea.ProjectColumn{
 				{ID: 10, Title: "Done"},
@@ -125,32 +135,54 @@ func TestServiceCacheAndInvalidate(t *testing.T) {
 	defer srv.Close()
 
 	client := gitea.NewClient(srv.URL, "https://git.example.com", "test-token")
+	assignments, err := client.AllProjectAssignments(context.Background(), "alice", "demo", gitea.AuthHeaders{})
+	if err != nil || assignments.PrimaryProject[2].ID != 1 || assignments.ByProject[2][2] != "To Do" {
+		t.Fatalf("assignments: %+v, %v", assignments, err)
+	}
 	svc := NewService(client, time.Minute)
 
 	// First call populates cache.
-	if _, err := svc.GetGraph(context.Background(), "alice", "demo", 2, false, gitea.AuthHeaders{}); err != nil {
+	if _, err := svc.GetGraph(context.Background(), "alice", "demo", 2, "repo", false, gitea.AuthHeaders{}); err != nil {
 		t.Fatalf("first GetGraph failed: %v", err)
 	}
 	// Second call hits cache.
-	ready, err := svc.GetReady(context.Background(), "alice", "demo", 2, false, gitea.AuthHeaders{})
+	ready, err := svc.GetReady(context.Background(), "alice", "demo", 2, "repo", false, gitea.AuthHeaders{})
 	if err != nil {
 		t.Fatalf("GetReady failed: %v", err)
 	}
-	if ready.Count != 1 || ready.Items[0].Number != 2 {
+	if ready.Count != 1 || ready.Items[0].Number != 2 || ready.Items[0].ProjectID != 2 {
 		t.Fatalf("unexpected ready response: %+v", ready)
 	}
 	if got := issueCalls.Load(); got != 1 {
 		t.Fatalf("expected 1 upstream issue call (cached), got %d", got)
 	}
 
-	// Invalidate forces refresh.
-	if removed := svc.InvalidateRepo("alice", "demo"); removed != 1 {
-		t.Fatalf("expected 1 removed cache entry, got %d", removed)
+	project, err := svc.GetGraph(context.Background(), "alice", "demo", 2, "project", false, gitea.AuthHeaders{})
+	if err != nil || project.Scope != "project" || issueCalls.Load() != 2 {
+		t.Fatal("scope cache collision", err)
 	}
-	if _, err := svc.GetGraph(context.Background(), "alice", "demo", 2, false, gitea.AuthHeaders{}); err != nil {
+	// Invalidate forces refresh.
+	if removed := svc.InvalidateRepo("alice", "demo"); removed != 2 {
+		t.Fatalf("expected 2 removed cache entry, got %d", removed)
+	}
+	if _, err := svc.GetGraph(context.Background(), "alice", "demo", 2, "repo", false, gitea.AuthHeaders{}); err != nil {
 		t.Fatalf("post-invalidate GetGraph failed: %v", err)
 	}
-	if got := issueCalls.Load(); got != 2 {
-		t.Fatalf("expected 2 upstream issue calls after invalidate, got %d", got)
+	if got := issueCalls.Load(); got != 3 {
+		t.Fatalf("expected 3 upstream issue calls after invalidate, got %d", got)
+	}
+}
+
+func TestProjectBoundary(t *testing.T) {
+	issues := []gitea.Issue{{Number: 1}, {Number: 2}, {Number: 3}, {Number: 4}, {Number: 5}}
+	deps := map[int64][]gitea.Issue{2: {{Number: 1}}, 3: {{Number: 2}}, 4: {{Number: 3}, {Number: 2}}, 5: {{Number: 4}}}
+	a := gitea.ProjectAssignments{Projects: []gitea.Project{{ID: 1, Title: "A"}, {ID: 2, Title: "B"}}, ByProject: map[int64]map[int64]string{1: {2: "", 3: "", 4: ""}, 2: {3: "Todo"}}}
+	g := BuildGraphWithProjects("alice", "demo", 2, "project", "", issues, deps, a, time.Now())
+	if len(g.Nodes) != 3 || len(g.Edges) != 2 || g.ExternalCount != 2 || g.Summary != (Summary{Total: 1, Todo: 1}) {
+		t.Fatalf("%+v", g)
+	}
+	up, local, down := g.Nodes[0], g.Nodes[1], g.Nodes[2]
+	if !up.External || up.ProjectID != 1 || up.ProjectTitle != "A" || up.HiddenUpstream != 1 || up.HiddenDownstream != 0 || local.ProjectID != 2 || local.Status != StatusTodo || !down.External || down.HiddenDownstream != 1 || down.HiddenUpstream != 0 {
+		t.Fatalf("%+v", g.Nodes)
 	}
 }

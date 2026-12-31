@@ -15,10 +15,12 @@ import "@xyflow/react/dist/style.css";
 
 import { IssueDagNode, type FlowNodeData, type IssueFlowNode } from "./DagNode";
 import { ContextMenu, type MenuPosition } from "./ContextMenu";
-import { layoutDag, NODE_WIDTH, NODE_HEIGHT } from "./layout";
+import { PortalNode, type PortalFlowNode } from "./PortalNode";
+import { layoutDag, PORTAL_WIDTH, PORTAL_HEIGHT, NODE_WIDTH, NODE_HEIGHT } from "./layout";
 import type { DagGraph, DagNodeData, NodeStatus } from "./types";
 
-const nodeTypes = { issueNode: IssueDagNode };
+type FlowNode = IssueFlowNode | PortalFlowNode;
+const nodeTypes = { portalNode: PortalNode, issueNode: IssueDagNode };
 
 function collectRelated(selectedNum: number, nodes: DagNodeData[]): Set<number> {
   const byNum = new Map<number, DagNodeData>();
@@ -57,9 +59,17 @@ function collectRelated(selectedNum: number, nodes: DagNodeData[]): Set<number> 
   return related;
 }
 
+function sameOriginParent() {
+  try { return window.parent.location.origin === window.location.origin; }
+  catch { return false; }
+}
+
 function readInitialParams() {
   const sp = new URLSearchParams(window.location.search);
+  const focus = Number(sp.get("focus"));
   return {
+    scope: sp.get("scope") === "project" && Number(sp.get("project")) > 0 ? "project" as const : "repo" as const,
+    focus: Number.isSafeInteger(focus) && focus > 0 && /^\d+$/.test(sp.get("focus") ?? "") ? focus : null,
     owner: sp.get("owner")?.trim() || "",
     repo: sp.get("repo")?.trim() || "",
     project: sp.get("project")?.trim() || "",
@@ -71,10 +81,10 @@ export function App() {
 }
 
 function DagCanvas() {
-  const { setCenter, getZoom, fitView } = useReactFlow<IssueFlowNode>();
+  const { setCenter, getZoom, fitView } = useReactFlow<FlowNode>();
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const [pendingFocus, setPendingFocus] = useState<number | null>(null);
+
   const [toast, setToast] = useState<{ message: string } | null>(null);
 
   useEffect(() => {
@@ -84,6 +94,10 @@ function DagCanvas() {
   }, [toast]);
 
   const initial = useMemo(readInitialParams, []);
+  const [pendingFocus, setPendingFocus] = useState(initial.focus);
+  const [scope, setScope] = useState(initial.scope);
+  const [showExternal, setShowExternal] = useState(true);
+  const sequence = useRef(0);
   const [owner, setOwner] = useState(initial.owner);
   const [repo, setRepo] = useState(initial.repo);
   const [project, setProject] = useState(initial.project);
@@ -112,10 +126,12 @@ function DagCanvas() {
   const fetchGraph = useCallback(
     async (o: string, r: string, p: string, refresh = false) => {
       if (!o || !r) return;
+      const request = ++sequence.current;
+      if (!refresh) setGraph(null);
       setLoading(true);
       setError(null);
       try {
-        const sp = new URLSearchParams({ owner: o, repo: r });
+        const sp = new URLSearchParams({ owner: o, repo: r, scope });
         if (p) sp.set("project", p);
         if (refresh) sp.set("refresh", "1");
         const res = await fetch(`./api/v1/dag?${sp.toString()}`, {
@@ -125,16 +141,18 @@ function DagCanvas() {
         if (!res.ok) {
           throw new Error(data?.error || `HTTP ${res.status}`);
         }
+        if (request !== sequence.current) return;
         setMenu(null);
         setGraph(data as DagGraph);
         setSelectedNum(null);
       } catch (err) {
+        if (request !== sequence.current) return;
         setError(err instanceof Error ? err.message : String(err));
       } finally {
-        setLoading(false);
+        if (request === sequence.current) setLoading(false);
       }
     },
-    []
+    [scope]
   );
 
   useEffect(() => {
@@ -142,6 +160,49 @@ function DagCanvas() {
       void fetchGraph(owner, repo, project, false);
     }
   }, [owner, repo, project, fetchGraph]);
+
+  const restoreLocation = useCallback(() => {
+    const next = readInitialParams();
+    setOwner(next.owner);
+    setDraftOwner(next.owner);
+    setRepo(next.repo);
+    setDraftRepo(next.repo);
+    setProject(next.project);
+    setDraftProject(next.project);
+    setScope(next.scope);
+    setPendingFocus(next.focus);
+    setSelectedNum(null);
+    setMilestoneFilter("");
+    setStatusFilter("");
+    setShowExternal(true);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("popstate", restoreLocation);
+    return () => window.removeEventListener("popstate", restoreLocation);
+  }, [restoreLocation]);
+
+  const navigateToIssue = useCallback((target: DagNodeData) => {
+    const project = target.project_id || 0;
+    const scope = project > 0 ? "project" : "repo";
+    const focus = target.number;
+    if (window.parent !== window && sameOriginParent()) {
+      window.parent.postMessage({ type: "gitea-ext:navigate", owner, repo, project, scope, focus }, window.location.origin);
+      return;
+    }
+    const sp = new URLSearchParams({ owner, repo, scope, focus: String(focus) });
+    if (project) sp.set("project", String(project));
+    window.history.pushState(null, "", `?${sp}`);
+    restoreLocation();
+  }, [owner, repo, restoreLocation]);
+
+  const changeScope = (value: DagGraph["scope"]) => {
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("scope", value);
+    sp.delete("focus");
+    window.history.pushState(null, "", `?${sp}`);
+    restoreLocation();
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -155,11 +216,11 @@ function DagCanvas() {
     sp.set("repo", r);
     if (p) sp.set("project", p);
     else sp.delete("project");
+    sp.delete("focus");
+    if (!p) sp.set("scope", "repo");
     window.history.replaceState(null, "", `?${sp.toString()}`);
 
-    setOwner(o);
-    setRepo(r);
-    setProject(p);
+    restoreLocation();
   };
 
   const openIssue = useCallback((url: string) => {
@@ -168,20 +229,22 @@ function DagCanvas() {
   }, []);
 
   const { flowNodes, flowEdges } = useMemo(() => {
-    if (!graph) return { flowNodes: [] as IssueFlowNode[], flowEdges: [] as Edge[] };
+    if (!graph) return { flowNodes: [] as FlowNode[], flowEdges: [] as Edge[] };
 
     const visibleIssues = graph.nodes.filter((n) => {
+      if (n.external && !showExternal) return false;
       if (milestoneFilter && n.milestone !== milestoneFilter) return false;
       if (statusFilter && n.status !== statusFilter) return false;
       return true;
     });
     const visibleSet = new Set(visibleIssues.map((n) => n.number));
+    const local = new Set(visibleIssues.filter(n => !n.external).map(n => n.number));
     const relatedSet =
       selectedNum !== null && visibleSet.has(selectedNum)
         ? collectRelated(selectedNum, graph.nodes)
         : null;
 
-    const rawNodes: IssueFlowNode[] = visibleIssues.map((issue) => ({
+    const rawNodes: FlowNode[] = visibleIssues.map((issue) => ({
       id: String(issue.number),
       type: "issueNode",
       position: { x: 0, y: 0 },
@@ -208,6 +271,7 @@ function DagCanvas() {
           type: "smoothstep",
           animated: isActive,
           style: {
+            strokeDasharray: !local.has(e.source) || !local.has(e.target) ? "6 4" : undefined,
             stroke: color,
             strokeWidth: isActive ? 2.4 : 1.5,
             opacity: relatedSet !== null && !isActive ? 0.2 : 1,
@@ -221,28 +285,67 @@ function DagCanvas() {
         };
       });
 
+    if (graph.scope === "project" && showExternal) {
+      for (const issue of visibleIssues) {
+        if (!issue.external) continue;
+        for (const direction of ["up", "down"] as const) {
+          const up = direction === "up";
+          const neighbors = up ? issue.blocks : issue.depends_on;
+          const hidden = up ? issue.hidden_upstream : issue.hidden_downstream;
+          if (!neighbors.some(n => local.has(n)) || !(issue.project_id || hidden)) continue;
+          const id = `portal-${direction}-${issue.number}`;
+          const num = String(issue.number);
+          rawNodes.push({
+            id, type: "portalNode", position: { x: 0, y: 0 },
+            width: PORTAL_WIDTH, height: PORTAL_HEIGHT, selectable: false,
+            data: { issue, direction, onJump: navigateToIssue },
+          });
+          rawEdges.push({
+            id: `edge-${id}`, source: up ? id : num, target: up ? num : id,
+            type: "smoothstep", style: { stroke: "var(--accent)", strokeDasharray: "6 4" },
+          });
+        }
+      }
+    }
     const laid = layoutDag(rawNodes, rawEdges, "LR");
     return { flowNodes: laid.nodes, flowEdges: laid.edges };
-  }, [graph, milestoneFilter, statusFilter, selectedNum, openIssue]);
+  }, [graph, milestoneFilter, statusFilter, selectedNum, openIssue, showExternal, navigateToIssue]);
 
   const focusIssue = (issue: DagNodeData) => {
+    if (issue.external) setShowExternal(true);
     if (milestoneFilter && milestoneFilter !== issue.milestone) setMilestoneFilter("");
     if (statusFilter && statusFilter !== issue.status) setStatusFilter("");
     setSelectedNum(issue.number);
     setPendingFocus(issue.number);
   };
 
+  const fittedGraph = useRef<DagGraph | null>(null);
+  useEffect(() => {
+    if (!graph || fittedGraph.current === graph || !flowNodes.length) return;
+    const frame = requestAnimationFrame(() => {
+      fittedGraph.current = graph;
+      if (!flowNodes.some(n => n.id === String(pendingFocus))) {
+        void fitView({ padding: 0.18 });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [graph, flowNodes, pendingFocus, fitView]);
+
   // Resolve the position after any filter changes have triggered a new layout.
   useEffect(() => {
-    if (pendingFocus === null) return;
-    const node = flowNodes.find((n) => n.data.issue.number === pendingFocus);
-    setPendingFocus(null);
-    if (!node) return;
-    const { x, y } = node.position;
-    void setCenter(x + NODE_WIDTH / 2, y + NODE_HEIGHT / 2, {
-      zoom: Math.max(getZoom(), 0.9), duration: 350,
+    if (pendingFocus === null || !graph || graph.scope !== scope || (project && graph.project !== Number(project))) return;
+    const node = flowNodes.find((n) => n.id === String(pendingFocus));
+    if (!node) { setPendingFocus(null); return; }
+    const frame = requestAnimationFrame(() => {
+      setSelectedNum(pendingFocus);
+      setPendingFocus(null);
+      const { x, y } = node.position;
+      void setCenter(x + NODE_WIDTH / 2, y + NODE_HEIGHT / 2, {
+        zoom: Math.max(getZoom(), 0.9), duration: 350,
+      });
     });
-  }, [pendingFocus, flowNodes, getZoom, setCenter]);
+    return () => cancelAnimationFrame(frame);
+  }, [graph, scope, project, pendingFocus, flowNodes, getZoom, setCenter]);
 
   const fitCanvas = () => void fitView({ padding: 0.18, duration: 300 });
 
@@ -251,12 +354,12 @@ function DagCanvas() {
     setMenu({ x: event.clientX, y: event.clientY, issue });
   };
 
-  const onNodeClick: NodeMouseHandler<IssueFlowNode> = (_evt, node) => {
+  const onNodeClick: NodeMouseHandler<FlowNode> = (_evt, node) => {
     const num = node.data.issue.number;
     setSelectedNum((prev) => (prev === num ? null : num));
   };
 
-  const onNodeDoubleClick: NodeMouseHandler<IssueFlowNode> = (_evt, node) => {
+  const onNodeDoubleClick: NodeMouseHandler<FlowNode> = (_evt, node) => {
     openIssue(node.data.issue.html_url);
   };
 
@@ -296,6 +399,11 @@ function DagCanvas() {
         </div>
 
         <div className="toolbar-group">
+          <div className="scope-switch">
+            <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
+            <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
+              onClick={() => changeScope("project")}>仅当前看板</button>
+          </div>
           <select
             className="select"
             value={milestoneFilter}
@@ -376,6 +484,11 @@ function DagCanvas() {
               {graph.summary.done}/{graph.summary.total} ({pct}%)
             </span>
           </div>
+          {graph.scope === "project" && <>
+            <span className="stat-pill">外部依赖 {graph.external_count}</span>
+            <label><input type="checkbox" checked={showExternal}
+              onChange={e => setShowExternal(e.target.checked)} /> 显示外部依赖</label>
+          </>}
         </div>
       )}
 
@@ -433,8 +546,6 @@ function DagCanvas() {
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.18 }}
             minZoom={0.2}
             maxZoom={1.6}
             onNodeClick={onNodeClick}
@@ -473,6 +584,7 @@ function DagCanvas() {
           graph={graph}
           close={closeMenu}
           openIssue={openIssue}
+          navigateToIssue={navigateToIssue}
           focusIssue={focusIssue}
           fitCanvas={fitCanvas}
           filterMilestone={(name) => {

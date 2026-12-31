@@ -18,6 +18,12 @@ func TestHandlers(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/api/v1/repos/alice/demo/projects":
+			w.Write([]byte(`[{"id":1}]`))
+		case "/api/v1/repos/alice/demo/projects/1/columns":
+			w.Write([]byte(`[{"id":1}]`))
+		case "/api/v1/repos/alice/demo/projects/1/columns/1/issues":
+			w.Write([]byte(`[{"number":1}]`))
 		case "/api/v1/repos/alice/demo/issues":
 			_ = json.NewEncoder(w).Encode([]gitea.Issue{
 				{Number: 1, Title: "T1", State: "closed"},
@@ -47,6 +53,20 @@ func TestHandlers(t *testing.T) {
 	}
 	h := NewHandler(cfg, svc, staticFS)
 
+	for _, endpoint := range []string{"dag", "ready"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/_ext/dag/api/v1/"+endpoint+"?owner=alice&repo=demo&scope=bad", nil))
+		if rec.Code != 400 {
+			t.Fatal(endpoint, rec.Code)
+		}
+	}
+	scoped := httptest.NewRecorder()
+	h.ServeHTTP(scoped, httptest.NewRequest("GET", "/_ext/dag/api/v1/ready?owner=alice&repo=demo&project=1&scope=project", nil))
+	var result dag.ReadyResponse
+	if json.Unmarshal(scoped.Body.Bytes(), &result) != nil || result.Scope != "project" || result.Count != 0 || len(result.Items) != 0 {
+		t.Fatal(scoped.Body.String())
+	}
+	svc.InvalidateRepo("alice", "demo")
 	// 1. Health endpoint at root and under base path.
 	for _, p := range []string{"/healthz", "/_ext/dag/healthz"} {
 		rec := httptest.NewRecorder()

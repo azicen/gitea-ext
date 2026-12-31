@@ -11,11 +11,12 @@
   const match = window.location.pathname.match(
     /^\/([^/]+)\/([^/]+)\/(projects(?:\/(\d+))?|issues(?:\/(new|\d+))?)\/?$/
   );
-  if (!match) return;
+  const path = match || window.location.pathname.match(/^\/([^/]+)\/([^/]+)(?:\/|$)/);
+  if (!path) return;
 
-  const owner = decodeURIComponent(match[1]);
-  const repo = decodeURIComponent(match[2]);
-  const projectId = match[4] || "";
+  const owner = decodeURIComponent(path[1]);
+  const repo = decodeURIComponent(path[2]);
+  const projectId = match?.[4] || "";
 
   // Skip reserved top-level Gitea paths
   const reserved = new Set(["api", "assets", "user", "org", "admin", "explore", "milestones", "notifications"]);
@@ -132,8 +133,31 @@
     }
   }
 
+  const base = `/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+
+  function currentScope() {
+    const scope = new URLSearchParams(window.location.search).get("scope");
+    return scope === "repo" || scope === "project" ? scope : projectId ? "project" : "repo";
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin || event.data?.type !== "gitea-ext:navigate") return;
+    const frame = document.querySelector(`#${FRAME_WRAP_ID} iframe`);
+    if (!frame || event.source !== frame.contentWindow || !isDagView()) return;
+    const data = event.data;
+    if (data.owner !== owner || data.repo !== repo) return;
+    const focus = parsePositiveInt(data.focus);
+    if (!focus) return;
+    const project = data.scope === "project" && parsePositiveInt(data.project);
+    const target = project ? `projects/${project}?view=dag&scope=project` : "issues?view=dag&scope=repo";
+    window.location.assign(`${base}/${target}&focus=${focus}`);
+  });
+
   function buildDagUrl() {
     const sp = new URLSearchParams({ owner, repo });
+    sp.set("scope", currentScope());
+    const focus = parsePositiveInt(new URLSearchParams(window.location.search).get("focus"));
+    if (focus) sp.set("focus", String(focus));
     if (projectId) sp.set("project", projectId);
     return `${EXT_BASE}?${sp.toString()}`;
   }
@@ -158,25 +182,11 @@
     return false;
   }
 
-  function findButtonHost() {
-    return (
-      document.querySelector(".page-content.repository .ui.menu") ||
-      document.querySelector(".repo-header .secondary.menu") ||
-      document.querySelector(".secondary-nav .ui.secondary.pointing.menu")
-    );
-  }
-
   function renderView() {
     const host = findMainContentContainer();
     if (!host) return;
 
-    const btn = document.getElementById(BTN_ID);
     const active = isDagView();
-    if (btn) {
-      btn.classList.toggle("active", active);
-      btn.textContent = active ? "返回原视图" : "依赖图";
-    }
-
     let wrap = document.getElementById(FRAME_WRAP_ID);
     if (!active) {
       if (wrap) wrap.style.display = "none";
@@ -225,51 +235,78 @@
       wrap.appendChild(box);
       host.appendChild(wrap);
     } else {
+      const frame = wrap.querySelector("iframe");
+      if (frame.getAttribute("src") !== buildDagUrl()) frame.src = buildDagUrl();
       wrap.style.display = "block";
     }
   }
 
+  function makeButton(scope, back = false) {
+    const link = document.createElement("a");
+    link.id = back ? BTN_ID + "-back" : scope === "repo" ? BTN_ID : BTN_ID + "-project";
+    link.className = scope === "repo" || back ? "item" : "ui primary compact button";
+    link.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-weight:600";
+    if (scope === "repo" || back) link.style.color = "var(--color-primary)";
+    const url = new URL(window.location.href);
+    if (!match || match[5]) {
+      url.pathname = base + "/issues";
+      url.search = "";
+    }
+    url.hash = "";
+    url.searchParams.delete("focus");
+    if (back) {
+      url.searchParams.delete(VIEW_PARAM);
+      url.searchParams.delete("scope");
+    } else {
+      url.searchParams.set(VIEW_PARAM, VIEW_VALUE);
+      url.searchParams.set("scope", scope);
+    }
+    link.href = url.href;
+    link.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="6" width="4" height="4" rx="1"/><path d="M5 8h3M11 3H8v10h3"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1"/></svg>';
+    link.append(back ? "返回原视图" : "依赖图");
+    return link;
+  }
+
   function injectButton() {
-    if (document.getElementById(BTN_ID)) return;
-    const nav = findButtonHost();
-    if (!nav) return;
-
-    const btn = document.createElement("a");
-    btn.id = BTN_ID;
-    btn.className = "item";
-    btn.href = (() => {
-      const sp = new URLSearchParams(window.location.search);
-      sp.set(VIEW_PARAM, VIEW_VALUE);
-      return `${window.location.pathname}?${sp.toString()}`;
-    })();
-    btn.textContent = isDagView() ? "返回原视图" : "依赖图";
-    if (isDagView()) btn.classList.add("active");
-
-    btn.addEventListener("click", function (e) {
-      e.preventDefault();
-      const sp = new URLSearchParams(window.location.search);
-      if (isDagView()) {
-        sp.delete(VIEW_PARAM);
-      } else {
-        sp.set(VIEW_PARAM, VIEW_VALUE);
+    const nav = document.querySelector(".secondary-nav");
+    if (nav && !document.getElementById(BTN_ID)) {
+      const links = Array.from(nav.querySelectorAll("a[href]"));
+      const find = name => links.find(a => new URL(a.href).pathname.replace(/\/$/, "").endsWith("/" + name));
+      const anchor = find("wiki") || find("projects") || find("issues") || links[0];
+      const button = makeButton("repo");
+      if (anchor) anchor.after(button);
+      else (nav.querySelector(".menu") || nav).prepend(button);
+      if (match && !match[5] && isDagView()) {
+        button.classList.toggle("active", currentScope() === "repo");
+        button.after(makeButton(currentScope(), true));
       }
-      const next = sp.toString()
-        ? `${window.location.pathname}?${sp.toString()}`
-        : window.location.pathname;
-      window.history.pushState(null, "", next);
-      renderView();
-    });
-
-    nav.appendChild(btn);
+    }
+    if (!projectId || document.getElementById(BTN_ID + "-project")) return;
+    const host = findMainContentContainer();
+    if (!host) return;
+    const control = host.querySelector('a[href*="/workflows"], #project-edit, [href="#project-edit"], [data-target="#project-edit"]')
+      || Array.from(host.querySelectorAll("button, a.button, .menu .item")).find(el =>
+        !el.closest(".secondary-nav, dialog") && /^(工作流|全屏|编辑|Workflows?|Fullscreen|Edit)$/i.test(el.textContent.trim()));
+    const toolbar = host.querySelector(".projects-view .ui.compact.menu")
+      || control?.closest(".menu, .buttons, .toolbar")
+      || host.querySelector(".projects-view .ui.buttons, .project-header .buttons");
+    const button = makeButton("project");
+    if (toolbar && !toolbar.closest(".secondary-nav, dialog")) toolbar.prepend(button);
+    else if (control && !control.closest(".secondary-nav, dialog")) control.before(button);
+    else {
+      const title = host.querySelector(".projects-view h1, .projects-view h2, .project-header, h1, h2");
+      if (title) title.after(button);
+      else (host.querySelector(".projects-view") || host).prepend(button);
+    }
   }
 
   function init() {
-    if (match[5]) return initRelation();
     injectButton();
+    if (!match) return;
+    if (match[5]) return initRelation();
     renderView();
   }
 
-  if (!match[5]) window.addEventListener("popstate", renderView);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
   } else {

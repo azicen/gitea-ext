@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -314,4 +315,77 @@ func IsStatus(err error, status int) bool {
 		return apiErr.StatusCode == status
 	}
 	return false
+}
+
+type Project struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"`
+}
+
+func (c *Client) ListProjects(ctx context.Context, owner, repo string, auth AuthHeaders) ([]Project, error) {
+	var all []Project
+	for page := 1; ; page++ {
+		q := url.Values{}
+		q.Set("state", "all")
+
+		q.Set("limit", strconv.Itoa(defaultPageSize))
+		q.Set("page", strconv.Itoa(page))
+
+		path := fmt.Sprintf("/api/v1/repos/%s/%s/projects?%s", url.PathEscape(owner), url.PathEscape(repo), q.Encode())
+		var batch []Project
+		if err := c.getJSON(ctx, path, auth, &batch); err != nil {
+			return nil, fmt.Errorf("list projects page %d: %w", page, err)
+		}
+		all = append(all, batch...)
+		if len(batch) < defaultPageSize {
+			break
+		}
+	}
+	return all, nil
+}
+
+type ProjectAssignments struct {
+	Projects       []Project
+	ByProject      map[int64]map[int64]string
+	PrimaryProject map[int64]Project
+}
+
+func (c *Client) AllProjectAssignments(ctx context.Context, owner, repo string, auth AuthHeaders) (ProjectAssignments, error) {
+	projects, err := c.ListProjects(ctx, owner, repo, auth)
+	if IsStatus(err, 403) || IsStatus(err, 404) {
+		return ProjectAssignments{}, nil
+	}
+	if err != nil {
+		return ProjectAssignments{}, err
+	}
+	sort.Slice(projects, func(i, j int) bool { return projects[i].ID < projects[j].ID })
+	columns := make([]map[int64]string, len(projects))
+	errs := make([]error, len(projects))
+	var wg sync.WaitGroup
+	workers := min(c.concurrency, len(projects))
+	for worker := range workers {
+		wg.Go(func() {
+			for i := worker; i < len(projects); i += workers {
+				columns[i], _, errs[i] = c.ProjectColumnMap(ctx, owner, repo, projects[i].ID, auth)
+				if errs[i] != nil {
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	a := ProjectAssignments{Projects: projects, ByProject: make(map[int64]map[int64]string), PrimaryProject: make(map[int64]Project)}
+	for i, p := range projects {
+		if errs[i] != nil {
+			return ProjectAssignments{}, errs[i]
+		}
+		a.ByProject[p.ID] = columns[i]
+		for num := range columns[i] {
+			if _, ok := a.PrimaryProject[num]; !ok {
+				a.PrimaryProject[num] = p
+			}
+		}
+	}
+	return a, nil
 }

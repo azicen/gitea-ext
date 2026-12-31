@@ -85,7 +85,7 @@ func (h *Handler) handleDAG(w http.ResponseWriter, r *http.Request) {
 		Cookie:        r.Header.Get("Cookie"),
 		Authorization: r.Header.Get("Authorization"),
 	}
-	g, err := h.dagSvc.GetGraph(r.Context(), owner, repo, projectID, refresh, auth)
+	g, err := h.dagSvc.GetGraph(r.Context(), owner, repo, projectID, r.URL.Query().Get("scope"), refresh, auth)
 	if err != nil {
 		status := http.StatusBadGateway
 		if gitea.IsStatus(err, http.StatusUnauthorized) {
@@ -116,7 +116,7 @@ func (h *Handler) handleReady(w http.ResponseWriter, r *http.Request) {
 		Cookie:        r.Header.Get("Cookie"),
 		Authorization: r.Header.Get("Authorization"),
 	}
-	resp, err := h.dagSvc.GetReady(r.Context(), owner, repo, projectID, refresh, auth)
+	resp, err := h.dagSvc.GetReady(r.Context(), owner, repo, projectID, r.URL.Query().Get("scope"), refresh, auth)
 	if err != nil {
 		status := http.StatusBadGateway
 		if gitea.IsStatus(err, http.StatusUnauthorized) {
@@ -235,6 +235,11 @@ func (h *Handler) parseRepoParams(r *http.Request) (owner, repo string, projectI
 		return "", "", 0, false, errInvalid("owner and repo query parameters are required")
 	}
 
+	switch r.URL.Query().Get("scope") {
+	case "", "repo", "project":
+	default:
+		return "", "", 0, false, errInvalid("scope must be repo or project")
+	}
 	projectID = h.cfg.DefaultProject
 	if raw := strings.TrimSpace(q.Get("project")); raw != "" {
 		id, parseErr := strconv.ParseInt(raw, 10, 64)

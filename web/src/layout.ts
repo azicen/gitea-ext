@@ -1,6 +1,8 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
 
+export const PORTAL_WIDTH = 210;
+export const PORTAL_HEIGHT = 48;
 export const NODE_WIDTH = 250;
 export const NODE_HEIGHT = 96;
 
@@ -20,7 +22,7 @@ export function layoutDag<N extends Node>(
   });
 
   for (const node of nodes) {
-    g.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
+    g.setNode(node.id, { width: node.width ?? NODE_WIDTH, height: node.height ?? NODE_HEIGHT });
   }
   for (const edge of edges) {
     g.setEdge(edge.source, edge.target);
@@ -33,8 +35,8 @@ export function layoutDag<N extends Node>(
     return {
       ...node,
       position: {
-        x: pos.x - NODE_WIDTH / 2,
-        y: pos.y - NODE_HEIGHT / 2,
+        x: pos.x - pos.width / 2,
+        y: pos.y - pos.height / 2,
       },
     };
   });

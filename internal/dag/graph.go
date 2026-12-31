@@ -22,21 +22,38 @@ const (
 	StatusTodo    NodeStatus = "todo"
 )
 
+type ProjectRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+func normalizeScope(scope string, id int64) string {
+	if scope == "project" && id > 0 {
+		return scope
+	}
+	return "repo"
+}
+
 // Node represents a task issue in the DAG.
 type Node struct {
-	ID         int64      `json:"id"`
-	Number     int64      `json:"number"`
-	Title      string     `json:"title"`
-	State      string     `json:"state"`
-	Status     NodeStatus `json:"status"`
-	HTMLURL    string     `json:"html_url"`
-	Milestone  string     `json:"milestone"`
-	Column     string     `json:"column"`
-	Labels     []string   `json:"labels"`
-	DependsOn  []int64    `json:"depends_on"`
-	Blocks     []int64    `json:"blocks"`
-	InCycle    bool       `json:"in_cycle,omitempty"`
-	UpdatedAt  string     `json:"updated_at,omitempty"`
+	ProjectID        int64      `json:"project_id,omitempty"`
+	ProjectTitle     string     `json:"project_title,omitempty"`
+	External         bool       `json:"external,omitempty"`
+	HiddenUpstream   int        `json:"hidden_upstream,omitempty"`
+	HiddenDownstream int        `json:"hidden_downstream,omitempty"`
+	ID               int64      `json:"id"`
+	Number           int64      `json:"number"`
+	Title            string     `json:"title"`
+	State            string     `json:"state"`
+	Status           NodeStatus `json:"status"`
+	HTMLURL          string     `json:"html_url"`
+	Milestone        string     `json:"milestone"`
+	Column           string     `json:"column"`
+	Labels           []string   `json:"labels"`
+	DependsOn        []int64    `json:"depends_on"`
+	Blocks           []int64    `json:"blocks"`
+	InCycle          bool       `json:"in_cycle,omitempty"`
+	UpdatedAt        string     `json:"updated_at,omitempty"`
 }
 
 // Edge represents a directed dependency edge: Source must finish before Target.
@@ -58,21 +75,25 @@ type Summary struct {
 
 // Graph is the serialized payload returned by /api/v1/dag.
 type Graph struct {
-	Owner       string    `json:"owner"`
-	Repo        string    `json:"repo"`
-	Project     int64     `json:"project"`
-	PublicURL   string    `json:"public_url"`
-	GeneratedAt time.Time `json:"generated_at"`
-	HasCycle    bool      `json:"has_cycle"`
-	CycleNodes  []int64   `json:"cycle_nodes,omitempty"`
-	Summary     Summary   `json:"summary"`
-	Milestones  []string  `json:"milestones"`
-	Nodes       []Node    `json:"nodes"`
-	Edges       []Edge    `json:"edges"`
+	Scope         string       `json:"scope"`
+	ExternalCount int          `json:"external_count"`
+	Projects      []ProjectRef `json:"projects"`
+	Owner         string       `json:"owner"`
+	Repo          string       `json:"repo"`
+	Project       int64        `json:"project"`
+	PublicURL     string       `json:"public_url"`
+	GeneratedAt   time.Time    `json:"generated_at"`
+	HasCycle      bool         `json:"has_cycle"`
+	CycleNodes    []int64      `json:"cycle_nodes,omitempty"`
+	Summary       Summary      `json:"summary"`
+	Milestones    []string     `json:"milestones"`
+	Nodes         []Node       `json:"nodes"`
+	Edges         []Edge       `json:"edges"`
 }
 
 // ReadyResponse is returned by /api/v1/ready for AI schedulers.
 type ReadyResponse struct {
+	Scope       string    `json:"scope"`
 	Owner       string    `json:"owner"`
 	Repo        string    `json:"repo"`
 	Project     int64     `json:"project"`
@@ -119,15 +140,16 @@ func (s *Service) InvalidateRepo(owner, repo string) int {
 	return removed
 }
 
-func cacheKey(owner, repo string, projectID int64) string {
-	return fmt.Sprintf("%s/%s|%d", strings.ToLower(owner), strings.ToLower(repo), projectID)
+func cacheKey(owner, repo string, projectID int64, scope string) string {
+	return fmt.Sprintf("%s/%s|%d|%s", strings.ToLower(owner), strings.ToLower(repo), projectID, scope)
 }
 
 // GetGraph returns the DAG for owner/repo (optionally enriched with project board column info).
 // Caching is only used when the server holds a static GITEA_TOKEN, to avoid leaking private data across browser users.
-func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
+func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
 	useCache := s.ttl > 0 && s.client.HasStaticToken()
-	key := cacheKey(owner, repo, projectID)
+	scope = normalizeScope(scope, projectID)
+	key := cacheKey(owner, repo, projectID, scope)
 	if useCache && !refresh {
 		s.mu.RLock()
 		entry, ok := s.cache[key]
@@ -151,15 +173,11 @@ func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID in
 		return nil, err
 	}
 
-	var colMap map[int64]string
-	if projectID > 0 {
-		colMap, _, err = s.client.ProjectColumnMap(ctx, owner, repo, projectID, auth)
-		if err != nil {
-			return nil, err
-		}
+	a, err := s.client.AllProjectAssignments(ctx, owner, repo, auth)
+	if err != nil {
+		return nil, err
 	}
-
-	g := BuildGraph(owner, repo, projectID, s.client.PublicURL(), issues, depsMap, colMap, time.Now().UTC())
+	g := BuildGraphWithProjects(owner, repo, projectID, scope, s.client.PublicURL(), issues, depsMap, a, time.Now().UTC())
 	if useCache {
 		s.mu.Lock()
 		s.cache[key] = cacheEntry{
@@ -172,19 +190,19 @@ func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID in
 }
 
 // GetReady returns only issues currently eligible to be started in parallel.
-func (s *Service) GetReady(ctx context.Context, owner, repo string, projectID int64, refresh bool, auth gitea.AuthHeaders) (*ReadyResponse, error) {
-	g, err := s.GetGraph(ctx, owner, repo, projectID, refresh, auth)
+func (s *Service) GetReady(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*ReadyResponse, error) {
+	g, err := s.GetGraph(ctx, owner, repo, projectID, scope, refresh, auth)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]Node, 0)
 	for _, n := range g.Nodes {
-		if n.Status == StatusReady {
+		if !n.External && n.Status == StatusReady {
 			items = append(items, n)
 		}
 	}
 	return &ReadyResponse{
-		Owner:       g.Owner,
+		Scope: g.Scope, Owner: g.Owner,
 		Repo:        g.Repo,
 		Project:     g.Project,
 		GeneratedAt: g.GeneratedAt,
@@ -203,6 +221,29 @@ func BuildGraph(
 	colMap map[int64]string,
 	now time.Time,
 ) *Graph {
+	return BuildGraphWithProjects(owner, repo, projectID, "repo", publicURL, issues, depsMap, gitea.ProjectAssignments{ByProject: map[int64]map[int64]string{projectID: colMap}}, now)
+}
+
+func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicURL string, issues []gitea.Issue, depsMap map[int64][]gitea.Issue, a gitea.ProjectAssignments, now time.Time) *Graph {
+	scope = normalizeScope(scope, projectID)
+	colMap := a.ByProject[projectID]
+	projects := make([]ProjectRef, 0, len(a.Projects))
+	titles := map[int64]string{}
+	for _, p := range a.Projects {
+		titles[p.ID] = p.Title
+		projects = append(projects, ProjectRef{p.ID, p.Title})
+	}
+	primary := a.PrimaryProject
+	if primary == nil {
+		primary = make(map[int64]gitea.Project)
+		for id, cols := range a.ByProject {
+			for num := range cols {
+				if old := primary[num].ID; old == 0 || id < old {
+					primary[num] = gitea.Project{ID: id, Title: titles[id]}
+				}
+			}
+		}
+	}
 	sort.Slice(issues, func(i, j int) bool { return issues[i].Number < issues[j].Number })
 
 	issueByNum := make(map[int64]gitea.Issue, len(issues))
@@ -271,9 +312,7 @@ func BuildGraph(
 		ms := ""
 		if it.Milestone != nil {
 			ms = it.Milestone.Title
-			if ms != "" {
-				milestoneSet[ms] = struct{}{}
-			}
+
 		}
 
 		col := ""
@@ -291,27 +330,17 @@ func BuildGraph(
 		}
 
 		status := computeStatus(it, labels, col, deps, issueByNum)
-		summary.Total++
-		switch status {
-		case StatusDone:
-			summary.Done++
-		case StatusDoing:
-			summary.Doing++
-		case StatusBlocked:
-			summary.Blocked++
-		case StatusReady:
-			summary.Ready++
-		default:
-			summary.Todo++
+		id := primary[it.Number].ID
+		if _, ok := colMap[it.Number]; ok {
+			id = projectID
 		}
-
 		htmlURL := it.HTMLURL
 		if publicURL != "" {
 			htmlURL = fmt.Sprintf("%s/%s/%s/issues/%d", strings.TrimRight(publicURL, "/"), owner, repo, it.Number)
 		}
 
 		nodes = append(nodes, Node{
-			ID:        it.Number,
+			ProjectID: id, ProjectTitle: titles[id], ID: it.Number,
 			Number:    it.Number,
 			Title:     it.Title,
 			State:     it.State,
@@ -327,13 +356,76 @@ func BuildGraph(
 		})
 	}
 
+	// Project only after computing global status and cycles. Keep full adjacency for portals.
+	externalCount := 0
+	if scope == "project" {
+		keep := map[int64]bool{}
+		for num := range colMap {
+			keep[num] = true
+		}
+		visible := edges[:0]
+		for _, e := range edges {
+			_, src := colMap[e.Source]
+			_, dst := colMap[e.Target]
+			if src || dst {
+				visible = append(visible, e)
+				keep[e.Source], keep[e.Target] = true, true
+			}
+		}
+		edges = visible
+		hidden := func(nums []int64) int {
+			count := 0
+			for _, num := range nums {
+				if !keep[num] {
+					count++
+				}
+			}
+			return count
+		}
+		retained := nodes[:0]
+		for _, n := range nodes {
+			if !keep[n.Number] {
+				continue
+			}
+			if _, local := colMap[n.Number]; !local {
+				externalCount++
+				n.External = true
+				n.HiddenUpstream = hidden(n.DependsOn)
+				n.HiddenDownstream = hidden(n.Blocks)
+			}
+			retained = append(retained, n)
+		}
+		nodes = retained
+	}
+	for _, n := range nodes {
+		if n.Milestone != "" {
+			milestoneSet[n.Milestone] = struct{}{}
+		}
+		if n.External {
+			continue
+		}
+		summary.Total++
+		switch n.Status {
+		case StatusDone:
+			summary.Done++
+		case StatusDoing:
+			summary.Doing++
+		case StatusBlocked:
+			summary.Blocked++
+		case StatusReady:
+			summary.Ready++
+		default:
+			summary.Todo++
+		}
+
+	}
 	milestones := make([]string, 0, len(milestoneSet))
 	for ms := range milestoneSet {
 		milestones = append(milestones, ms)
 	}
 	sort.Strings(milestones)
 
-	return &Graph{
+	return &Graph{Scope: scope, Projects: projects, ExternalCount: externalCount,
 		Owner:       owner,
 		Repo:        repo,
 		Project:     projectID,

@@ -26,6 +26,7 @@ export function IssueDagNode({ data }: NodeProps<IssueFlowNode>) {
     `status-${issue.status}`,
     dimmed ? "is-dimmed" : "",
     highlighted ? "is-highlighted" : "",
+    issue.external ? "is-external" : "",
     issue.in_cycle ? "is-cycle" : "",
   ]
     .filter(Boolean)
@@ -51,6 +52,9 @@ export function IssueDagNode({ data }: NodeProps<IssueFlowNode>) {
       </div>
       <div className="dag-node-title">{issue.title}</div>
       <div className="dag-node-meta">
+        {issue.external && <span className="dag-chip external-label" title={issue.project_title}>
+          外部{issue.project_title && ` · ${issue.project_title}`}
+        </span>}
         {issue.milestone ? (
           <span className="dag-chip" title={issue.milestone}>
             {issue.milestone}
