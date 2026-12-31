@@ -15,13 +15,14 @@ import (
 )
 
 type Controller struct {
+	a     *server.Authenticator
 	s     *domain.Service
 	cfg   config.Config
 	token bool
 }
 
-func NewController(s *domain.Service, cfg config.Config, token bool) *Controller {
-	return &Controller{s, cfg, token}
+func NewController(s *domain.Service, cfg config.Config, token bool, a *server.Authenticator) *Controller {
+	return &Controller{a, s, cfg, token}
 }
 
 const admin = "/api/v1/admin/repos"
@@ -57,6 +58,10 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid repository")
 		return
 	}
+	if code, err := c.a.RequireRepoRead(r, o, n); err != nil {
+		fail(w, code, err.Error())
+		return
+	}
 	v := strings.ToLower(strings.TrimSpace(q.Get("refresh")))
 	refresh := v == "1" || v == "true" || v == "yes"
 	st, e := c.s.GetRepoStatus(r.Context(), o, n, refresh, auth(r))
@@ -75,6 +80,11 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
+	if code, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, code, err.Error())
+		return
+	}
+
 	if r.Method != "GET" {
 		fail(w, 405, "method not allowed")
 		return
@@ -88,6 +98,11 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Controller) write(w http.ResponseWriter, r *http.Request) {
+	if code, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, code, err.Error())
+		return
+	}
+
 	if e := server.CheckSameOrigin(r); e != nil {
 		fail(w, 403, e.Error())
 		return

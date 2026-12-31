@@ -6,6 +6,20 @@ import (
 	"time"
 )
 
+func TestDisableAuth(t *testing.T) {
+	t.Setenv("DISABLE_AUTH", "")
+	os.Unsetenv("DISABLE_AUTH")
+	if cfg, err := Load(); err != nil || cfg.DisableAuth {
+		t.Fatal("unsafe default", err)
+	}
+	for value, want := range map[string]bool{"1": true, "TrUe": true, "YES": true, "on": false, "0": false, "false": false} {
+		t.Setenv("DISABLE_AUTH", value)
+		if cfg, err := Load(); err != nil || cfg.DisableAuth != want {
+			t.Errorf("DISABLE_AUTH=%q: %v", value, err)
+		}
+	}
+}
+
 func TestManagedConfig(t *testing.T) {
 	t.Setenv("MANAGED_TOPIC", "")
 	os.Unsetenv("MANAGED_TOPIC")

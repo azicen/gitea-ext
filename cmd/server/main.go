@@ -54,11 +54,12 @@ func main() {
 
 	giteaClient := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken).
 		WithCLIPath(cfg.GiteaCLIPath)
-	repoMod, err := repo.NewModule(db, giteaClient, cfg)
+	authenticator := server.NewAuthenticator(giteaClient, cfg.DisableAuth)
+	repoMod, err := repo.NewModule(db, giteaClient, cfg, authenticator)
 	if err != nil {
 		log.Fatal(err)
 	}
-	dagMod := dag.NewModule(giteaClient, repoMod.Service, cfg)
+	dagMod := dag.NewModule(giteaClient, repoMod.Service, cfg, authenticator)
 	handler := server.NewHandler(cfg, staticFS)
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)

@@ -18,13 +18,14 @@ import (
 )
 
 type Controller struct {
+	a      *server.Authenticator
 	cfg    config.Config
 	dagSvc *dag.Service
 	guard  dag.RepoGuard
 }
 
-func NewController(cfg config.Config, s *dag.Service, g dag.RepoGuard) *Controller {
-	return &Controller{cfg, s, g}
+func NewController(cfg config.Config, s *dag.Service, g dag.RepoGuard, a *server.Authenticator) *Controller {
+	return &Controller{a, cfg, s, g}
 }
 
 func (h *Controller) Register(router *server.Handler) {
@@ -62,6 +63,10 @@ func (h *Controller) handleAddDependency(w http.ResponseWriter, r *http.Request)
 		fail(http.StatusBadRequest, "invalid dependency")
 		return
 	}
+	if code, e := h.a.RequireRepoWrite(r, owner, repo); e != nil {
+		fail(code, e.Error())
+		return
+	}
 	auth := gitea.AuthHeaders{Cookie: r.Header.Get("Cookie"), Authorization: r.Header.Get("Authorization")}
 	if err := h.dagSvc.AddDependency(r.Context(), owner, repo, input.Issue, input.DependsOn, auth); err != nil {
 		status := http.StatusBadGateway
@@ -86,6 +91,10 @@ func (h *Controller) handleDAG(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if code, e := h.a.RequireRepoRead(r, owner, repo); e != nil {
+		server.WriteJSON(w, code, map[string]string{"error": e.Error()})
+		return
+	}
 	auth := gitea.AuthHeaders{
 		Cookie:        r.Header.Get("Cookie"),
 		Authorization: r.Header.Get("Authorization"),
@@ -117,6 +126,10 @@ func (h *Controller) handleReady(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if code, e := h.a.RequireRepoRead(r, owner, repo); e != nil {
+		server.WriteJSON(w, code, map[string]string{"error": e.Error()})
+		return
+	}
 	auth := gitea.AuthHeaders{
 		Cookie:        r.Header.Get("Cookie"),
 		Authorization: r.Header.Get("Authorization"),

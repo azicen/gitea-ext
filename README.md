@@ -12,9 +12,13 @@
 
 ## 全局仓库管理
 
+仓库管理接口默认仅允许 Gitea 站点管理员访问。请将扩展与 Gitea 部署在同一来源，并让反向代理转发调用者的 Cookie 和 Authorization。提供 Authorization 时优先使用它，验证失败不会回退到 Cookie。服务端 GITEA_TOKEN 不参与调用者鉴权。
+
+查看活动网络图、就绪列表和仓库状态需要仓库可见，公开仓库允许匿名读取。添加依赖还需登录。权限检查结果缓存 15 秒，撤权后可能有相应延迟。健康探针 `/healthz` 公开，公网部署请设置 `WEBHOOK_SECRET` 启用 Webhook 签名校验。
+
 访问 `https://git.example.com/_ext/dag/admin`，搜索仓库或手动输入 `alice` 和 `demo` 添加空仓库。总开关决定是否启用仓库，活动网络图和标签守护可独立控制。保存后数据库配置优先，即使仓库带有匹配主题，也可以显式关闭。标签修复失败时，配置仍然保存，可在权限恢复后点击「立即修复标签」。
 
-管理接口合并可访问仓库和全部已保存配置。服务仅校验写请求的来源，未内置管理员身份认证。部署时请在反向代理限制管理页和 `/api/v1/admin/repos` 及其子路径（包括带挂载前缀的路径），仅允许可信管理员访问。使用静态令牌时尤其要限制服务访问范围。
+管理接口合并可访问仓库和全部已保存配置。管理写请求还会校验来源。部署时可在反向代理进一步限制管理页和 `/api/v1/admin/repos` 及其子路径（包括带挂载前缀的路径），仅允许可信管理员访问。使用静态令牌时尤其要限制服务访问范围。
 
 ## 目录结构
 
@@ -75,6 +79,7 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 | `BASE_PATH` | `/_ext/dag` | 挂载路径前缀（服务同时兼容直接访问 `/` 与带前缀访问） |
 | `GITEA_BASE_URL` | `容器内服务地址` | 后端请求 Gitea API 的地址（集群内网地址） |
 | `GITEA_PUBLIC_URL` | 同 `GITEA_BASE_URL` | 点击节点跳转 Gitea Issue 使用的公网地址 |
+| `DISABLE_AUTH` | `false` | 仅 `1`、`true`、`yes`（忽略大小写）跳过登录和权限检查，仅限隔离开发环境 |
 | `GITEA_TOKEN` | 空 | 可选静态 Token；为空时自动透传浏览器的 `Cookie`/`Authorization`（不缓存以防串权） |
 | `GITEA_CLI_PATH` | 空 | 可选本机已登录 `gt` CLI 路径（仅限本地免 Token 只读预览） |
 | `INJECT_CUSTOM_DIR` | 空 | 可选；设置后启动服务前自动执行一次 `inject` |

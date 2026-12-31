@@ -7,6 +7,7 @@ import (
 	"gitea-ext/module/repo/server"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
+	httpserver "gitea-ext/pkg/server"
 	"gorm.io/gorm"
 )
 
@@ -16,10 +17,10 @@ type Module struct {
 	Reconciler *server.Reconciler
 }
 
-func NewModule(db *gorm.DB, client *gitea.Client, cfg config.Config) (*Module, error) {
+func NewModule(db *gorm.DB, client *gitea.Client, cfg config.Config, a *httpserver.Authenticator) (*Module, error) {
 	if e := infras.AutoMigrate(db); e != nil {
 		return nil, e
 	}
 	s := domain.NewService(infras.NewRepository(db), client, cfg.CacheTTL, cfg.ManagedTopic)
-	return &Module{s, interfaces.NewController(s, cfg, client.HasStaticToken()), &server.Reconciler{Service: s, Interval: cfg.ReconcileInterval}}, nil
+	return &Module{s, interfaces.NewController(s, cfg, client.HasStaticToken(), a), &server.Reconciler{Service: s, Interval: cfg.ReconcileInterval}}, nil
 }

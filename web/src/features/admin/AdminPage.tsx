@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
+import { ApiError, base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
 import "./admin.css";
 
 const sources = { db: "数据库", topic: "主题", default: "默认" };
@@ -11,6 +11,7 @@ export function AdminPage() {
   const [topic, setTopic] = useState<string>();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [notice, setNotice] = useState({ text: "", error: false });
   const running = useRef(false);
 
@@ -22,6 +23,10 @@ export function AdminPage() {
     try {
       await action();
     } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setNeedsLogin(true);
+        return;
+      }
       setNotice({ text: error instanceof Error ? error.message : "请求失败", error: true });
     } finally {
       running.current = false;
@@ -72,6 +77,15 @@ export function AdminPage() {
   }
 
   const filtered = items.filter(r => r.full_name.toLowerCase().includes(query.trim().toLowerCase()));
+  if (needsLogin) {
+    return <main className="admin-page">
+      <section role="alert">
+        <h1>需要以 Gitea 站点管理员身份登录后才能访问仓库管理</h1>
+        <a href={"/user/login?redirect_to=" + encodeURIComponent(location.pathname + location.search)}>前往 Gitea 登录</a>
+      </section>
+    </main>;
+  }
+
   return <main className="admin-page">
     <section>
       <header>

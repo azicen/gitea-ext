@@ -19,11 +19,22 @@ export const base = location.pathname.replace(/\/admin\/?$/, "").replace(/\/$/, 
 const endpoint = base + "api/v1/admin/repos";
 const path = (owner: string, repo: string) => "/" + [owner, repo].map(encodeURIComponent).join("/");
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(suffix = "", options?: RequestInit): Promise<T> {
-  const response = await fetch(endpoint + suffix, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "请求失败 " + response.status);
-  return data;
+  const response = await fetch(endpoint + suffix, { ...options, credentials: "same-origin" });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(response.status, data?.error || "请求失败 " + response.status);
+  }
+  return response.json();
 }
 
 export const fetchAdminRepos = () => request<{ topic: string; items: Repo[] }>();

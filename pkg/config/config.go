@@ -10,6 +10,7 @@ import (
 
 // Config holds runtime configuration parsed from environment variables.
 type Config struct {
+	DisableAuth       bool
 	SQLitePath        string
 	ManagedTopic      string
 	ReconcileInterval time.Duration
@@ -40,6 +41,10 @@ func Load() (Config, error) {
 		DefaultRepo:   strings.TrimSpace(os.Getenv("DEFAULT_REPO")),
 	}
 
+	switch strings.ToLower(os.Getenv("DISABLE_AUTH")) {
+	case "1", "true", "yes":
+		cfg.DisableAuth = true
+	}
 	topic, set := os.LookupEnv("MANAGED_TOPIC")
 	if !set {
 		topic = "activitynetworkdiagram"

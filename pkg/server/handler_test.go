@@ -58,7 +58,7 @@ func TestHandlers(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	cfg := config.Config{
+	cfg := config.Config{DisableAuth: true,
 		BasePath:       "/_ext/dag",
 		GiteaBaseURL:   upstream.URL,
 		GiteaPublicURL: "https://git.example.com",
@@ -66,7 +66,7 @@ func TestHandlers(t *testing.T) {
 		CacheTTL:       time.Minute,
 	}
 	client := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken)
-	mod := dagmodule.NewModule(client, nil, cfg)
+	mod := dagmodule.NewModule(client, nil, cfg, server.NewAuthenticator(client, cfg.DisableAuth))
 	svc := mod.Service
 	staticFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<html>ok</html>")},
@@ -234,18 +234,24 @@ func TestRepoStatus(t *testing.T) {
 }
 
 func repoHandler(t *testing.T, url string) *server.Handler {
+	return testHandler(t, url, true)
+}
+func testHandler(t *testing.T, url string, disabled bool) *server.Handler {
 	db, e := gorm.Open(":memory:")
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { gorm.Close(db) })
-	cfg := config.Config{BasePath: "/_ext/dag", ManagedTopic: "activitynetworkdiagram", CacheTTL: time.Minute}
-	m, e := repo.NewModule(db, gitea.NewClient(url, url, "token"), cfg)
+	cfg := config.Config{DisableAuth: disabled, BasePath: "/_ext/dag", ManagedTopic: "activitynetworkdiagram", CacheTTL: time.Minute}
+	client := gitea.NewClient(url, url, "token")
+	a := server.NewAuthenticator(client, cfg.DisableAuth)
+	m, e := repo.NewModule(db, client, cfg, a)
 	if e != nil {
 		t.Fatal(e)
 	}
 	h := server.NewHandler(cfg, nil)
 	m.Controller.Register(h)
+	dagmodule.NewModule(client, m.Service, cfg, a).Controller.Register(h)
 	return h
 }
 
@@ -273,4 +279,77 @@ func TestAdmin(t *testing.T) {
 	if server.CheckSameOrigin(req) == nil {
 		t.Fatal("accepted foreign origin")
 	}
+}
+
+func TestAuthentication(t *testing.T) {
+	var probes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/repos/search" {
+			w.Write([]byte(`{"ok":true,"data":[]}`))
+			return
+		}
+		probes.Add(1)
+		token, cookie := r.Header.Get("Authorization"), r.Header.Get("Cookie")
+		if token != "" && token != "Bearer member" && token != "Bearer admin" {
+			t.Error("unexpected authorization credential")
+		}
+		switch r.URL.Path {
+		case "/api/v1/user", "/api/v1/repos/alice/demo":
+			if cookie != "" || token == "" {
+				t.Error("expected only caller authorization")
+			}
+			if r.URL.Path == "/api/v1/user" {
+				json.NewEncoder(w).Encode(map[string]any{"login": "alice", "is_admin": token == "Bearer admin"})
+				return
+			}
+			w.WriteHeader(404)
+		case "/user/settings", "/admin", "/alice/demo":
+			if token != "" {
+				t.Error("unexpected authorization on web probe")
+			}
+			if r.URL.Path == "/alice/demo" || cookie == "" {
+				http.Redirect(w, r, "/user/login", 302)
+				return
+			}
+			if r.URL.Path == "/admin" && cookie != "session=admin" {
+				w.WriteHeader(403)
+			}
+		default:
+			t.Error("unexpected upstream request or redirect")
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	h := testHandler(t, srv.URL, false)
+	check := func(method, path, cookie, token string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "/_ext/dag/api/v1/"+path, strings.NewReader(`{"owner":"alice","repo":"demo","issue":1,"depends_on":2}`))
+		req.Header.Set("Cookie", cookie)
+		req.Header.Set("Authorization", token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s %s: got %d want %d", method, path, rec.Code, want)
+		}
+	}
+	for method, path := range map[string]string{"GET": "admin/repos", "PUT": "admin/repos/alice/demo", "POST": "admin/repos/alice/demo/reconcile"} {
+		check(method, path, "", "", 401)
+		check(method, path, "session=member", "", 403)
+		check(method, path, "session=admin", "Bearer member", 403)
+	}
+	check("GET", "admin/repos", "session=admin", "", 200)
+	check("GET", "admin/repos", "", "Bearer admin", 200)
+	before := probes.Load()
+	for _, endpoint := range []string{"dag", "ready", "repo-status"} {
+		path := endpoint + "?owner=alice&repo=demo&project=1&refresh=1"
+		check("GET", path, "", "", 401)
+		check("GET", path, "session=member", "", 403)
+		check("GET", path, "", "Bearer member", 403)
+	}
+	if probes.Load()-before != 3 {
+		t.Error("expected one repository probe per credential")
+	}
+	check("POST", "dependencies", "", "", 401)
+	check("POST", "dependencies", "session=member", "", 403)
+	check("POST", "dependencies", "", "Bearer member", 403)
 }
