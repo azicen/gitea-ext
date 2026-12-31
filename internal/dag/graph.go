@@ -3,6 +3,7 @@ package dag
 import (
 	"context"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"sync"
@@ -104,8 +105,11 @@ type ReadyResponse struct {
 
 // Service fetches Gitea issue graphs, computes statuses/cycles, and caches results in memory.
 type Service struct {
-	client *gitea.Client
-	ttl    time.Duration
+	managedTopic string
+	topics       map[string]topicEntry
+	reconciles   map[string]*repoReconcile
+	client       *gitea.Client
+	ttl          time.Duration
 
 	mu    sync.RWMutex
 	cache map[string]cacheEntry
@@ -119,9 +123,10 @@ type cacheEntry struct {
 // NewService constructs a DAG service backed by the given Gitea client.
 func NewService(client *gitea.Client, ttl time.Duration) *Service {
 	return &Service{
-		client: client,
-		ttl:    ttl,
-		cache:  make(map[string]cacheEntry),
+		client:       client,
+		ttl:          ttl,
+		managedTopic: "dag", topics: make(map[string]topicEntry), reconciles: make(map[string]*repoReconcile),
+		cache: make(map[string]cacheEntry),
 	}
 }
 
@@ -130,6 +135,7 @@ func (s *Service) InvalidateRepo(owner, repo string) int {
 	prefix := strings.ToLower(owner + "/" + repo + "|")
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.topics, strings.ToLower(owner+"/"+repo))
 	removed := 0
 	for k := range s.cache {
 		if strings.HasPrefix(k, prefix) {
@@ -147,6 +153,15 @@ func cacheKey(owner, repo string, projectID int64, scope string) string {
 // GetGraph returns the DAG for owner/repo (optionally enriched with project board column info).
 // Caching is only used when the server holds a static GITEA_TOKEN, to avoid leaking private data across browser users.
 func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
+	if s.client.HasStaticToken() {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := s.ReconcileRepoLabels(ctx, owner, repo, false, gitea.AuthHeaders{}); err != nil {
+				log.Printf("graph label reconciliation: %v", err)
+			}
+		}()
+	}
 	useCache := s.ttl > 0 && s.client.HasStaticToken()
 	scope = normalizeScope(scope, projectID)
 	key := cacheKey(owner, repo, projectID, scope)
@@ -318,6 +333,8 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 		col := ""
 		if colMap != nil {
 			col = colMap[it.Number]
+		} else if id := primary[it.Number].ID; id > 0 {
+			col = a.ByProject[id][it.Number]
 		}
 
 		deps := dependsOnMap[it.Number]
@@ -441,17 +458,31 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 }
 
 func computeStatus(it gitea.Issue, labels []string, col string, deps []int64, issueByNum map[int64]gitea.Issue) NodeStatus {
-	if strings.EqualFold(it.State, "closed") {
+	if strings.EqualFold(strings.TrimSpace(it.State), "closed") {
 		return StatusDone
+	}
+	has := func(name string) bool {
+		for _, label := range labels {
+			if strings.EqualFold(strings.TrimSpace(label), name) {
+				return true
+			}
+		}
+		return false
+	}
+	if has("status/blocked") {
+		return StatusBlocked
+	}
+	if has("status/doing") {
+		return StatusDoing
 	}
 	if isBlocked(labels, col) {
 		return StatusBlocked
 	}
-	if isDoing(col) {
+	if has("status:doing") || has("doing") || isDoing(col) {
 		return StatusDoing
 	}
 	for _, depNum := range deps {
-		if dep, ok := issueByNum[depNum]; ok && !strings.EqualFold(dep.State, "closed") {
+		if dep, ok := issueByNum[depNum]; ok && !strings.EqualFold(strings.TrimSpace(dep.State), "closed") {
 			return StatusTodo
 		}
 	}

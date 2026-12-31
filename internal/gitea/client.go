@@ -31,9 +31,12 @@ type AuthHeaders struct {
 
 // Label represents a Gitea issue label.
 type Label struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Color string `json:"color"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Color       string `json:"color"`
+	Description string `json:"description"`
+	Exclusive   bool   `json:"exclusive"`
+	IsArchived  bool   `json:"is_archived"`
 }
 
 // Milestone represents a Gitea milestone attached to an issue.
@@ -404,4 +407,90 @@ func (c *Client) AllProjectAssignments(ctx context.Context, owner, repo string, 
 		}
 	}
 	return a, nil
+}
+
+type CreateLabelOption struct {
+	Name        string `json:"name"`
+	Color       string `json:"color"`
+	Description string `json:"description"`
+	Exclusive   bool   `json:"exclusive"`
+	IsArchived  bool   `json:"is_archived"`
+}
+type RepoRef struct{ Owner, Name, FullName string }
+
+func repoPath(owner, repo string) string {
+	return "/api/v1/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+}
+
+func (c *Client) ListRepoTopics(ctx context.Context, owner, repo string, auth AuthHeaders) ([]string, error) {
+	var result struct{ Topics []string }
+	err := c.getJSON(ctx, repoPath(owner, repo)+"/topics", auth, &result)
+	return result.Topics, err
+}
+
+func (c *Client) SearchReposByTopic(ctx context.Context, topic string, auth AuthHeaders) ([]RepoRef, error) {
+	var repos []RepoRef
+	for page := 1; ; page++ {
+		var result struct {
+			OK   bool
+			Data []struct {
+				Name     string
+				FullName string `json:"full_name"`
+				Owner    struct{ Login, Username string }
+			}
+		}
+		path := fmt.Sprintf("/api/v1/repos/search?topic=true&q=%s&limit=%d&page=%d", url.QueryEscape(topic), defaultPageSize, page)
+		if err := c.getJSON(ctx, path, auth, &result); err != nil {
+			return nil, err
+		}
+		if !result.OK {
+			return nil, errors.New("repository search failed")
+		}
+		for _, r := range result.Data {
+			owner := r.Owner.Login
+			if owner == "" {
+				owner = r.Owner.Username
+			}
+			if owner == "" {
+				owner, _, _ = strings.Cut(r.FullName, "/")
+			}
+			if owner != "" && r.Name != "" {
+				repos = append(repos, RepoRef{Owner: owner, Name: r.Name, FullName: r.FullName})
+			}
+		}
+		if len(result.Data) < defaultPageSize {
+			return repos, nil
+		}
+	}
+}
+
+func (c *Client) ListLabels(ctx context.Context, owner, repo string, auth AuthHeaders) ([]Label, error) {
+	var labels []Label
+	for page := 1; ; page++ {
+		var batch []Label
+		path := fmt.Sprintf("%s/labels?limit=%d&page=%d", repoPath(owner, repo), defaultPageSize, page)
+		if err := c.getJSON(ctx, path, auth, &batch); err != nil {
+			return nil, err
+		}
+		labels = append(labels, batch...)
+		if len(batch) < defaultPageSize {
+			return labels, nil
+		}
+	}
+}
+
+func (c *Client) CreateLabel(ctx context.Context, owner, repo string, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
+	return c.writeLabel(ctx, http.MethodPost, repoPath(owner, repo)+"/labels", opt, auth)
+}
+func (c *Client) EditLabel(ctx context.Context, owner, repo string, id int64, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
+	return c.writeLabel(ctx, http.MethodPatch, fmt.Sprintf("%s/labels/%d", repoPath(owner, repo), id), opt, auth)
+}
+func (c *Client) writeLabel(ctx context.Context, method, path string, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
+	payload, err := json.Marshal(opt)
+	if err != nil {
+		return Label{}, err
+	}
+	var label Label
+	err = c.doJSON(ctx, method, path, auth, bytes.NewReader(payload), &label)
+	return label, err
 }

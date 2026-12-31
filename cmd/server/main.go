@@ -47,7 +47,7 @@ func main() {
 
 	giteaClient := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken).
 		WithCLIPath(cfg.GiteaCLIPath)
-	dagSvc := dag.NewService(giteaClient, cfg.CacheTTL)
+	dagSvc := dag.NewService(giteaClient, cfg.CacheTTL).WithManagedTopic(cfg.ManagedTopic)
 	handler := server.NewHandler(cfg, dagSvc, staticFS)
 
 	srv := &http.Server{
@@ -64,9 +64,28 @@ func main() {
 		}
 	}()
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
+	runCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if cfg.ReconcileInterval > 0 && cfg.GiteaToken != "" && cfg.ManagedTopic != "" {
+		go func() {
+			ticker := time.NewTicker(cfg.ReconcileInterval)
+			defer ticker.Stop()
+			for {
+				ctx, cancel := context.WithTimeout(runCtx, 30*time.Second)
+				created, updated, err := dagSvc.ReconcileAllManagedRepos(ctx)
+				cancel()
+				if created+updated > 0 || err != nil {
+					log.Printf("label reconciliation created=%d updated=%d error=%v", created, updated, err)
+				}
+				select {
+				case <-runCtx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
+	<-runCtx.Done()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

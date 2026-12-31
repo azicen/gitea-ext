@@ -211,11 +211,10 @@
     return false;
   }
 
-  function renderView() {
+  function renderView(active = isDagView()) {
     const host = findMainContentContainer();
     if (!host) return;
 
-    const active = isDagView();
     let wrap = document.getElementById(FRAME_WRAP_ID);
     if (!active) {
       if (wrap) wrap.style.display = "none";
@@ -259,7 +258,7 @@
       iframe.style.width = "100%";
       iframe.style.height = "100%";
       iframe.style.border = "0";
-      iframe.setAttribute("title", "DAG 依赖图");
+      iframe.setAttribute("title", "活动网络图");
       box.appendChild(iframe);
       wrap.appendChild(box);
       host.appendChild(wrap);
@@ -293,7 +292,7 @@
     }
     link.href = url.href;
     link.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="6" width="4" height="4" rx="1"/><path d="M5 8h3M11 3H8v10h3"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1"/></svg>';
-    link.append("依赖图");
+    link.append("活动网络图");
     return link;
   }
 
@@ -326,11 +325,40 @@
     }
   }
 
-  function init() {
+  let generation = 0;
+  async function syncRepo(refresh = false) {
+    const request = ++generation;
+    let enabled = false;
+    try {
+      const url = `${EXT_BASE}api/v1/repo-status?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`;
+      const response = await fetch(url + (refresh ? "&refresh=1" : ""), {
+        credentials: "same-origin", cache: "no-store"
+      });
+      if (response.ok) enabled = (await response.json())?.enabled === true;
+    } catch {
+      // Leave the original page usable when the extension is unavailable.
+    }
+    if (request !== generation) return;
+    if (!enabled) {
+      renderView(false);
+      for (const id of [BTN_ID, BTN_ID + "-project", FRAME_WRAP_ID]) {
+        document.getElementById(id)?.remove();
+      }
+      return;
+    }
     injectButton();
     if (!match) return;
     if (match[5]) return initRelation();
     renderView();
+  }
+
+  function init() {
+    document.addEventListener("click", e => {
+      if (e.target.closest?.("#save_topic")) {
+        setTimeout(() => syncRepo(true), 700);
+      }
+    });
+    syncRepo();
   }
 
   if (document.readyState === "loading") {

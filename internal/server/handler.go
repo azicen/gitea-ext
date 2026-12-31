@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,11 +9,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"gitea-ext/internal/config"
 	"gitea-ext/internal/dag"
@@ -55,6 +58,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch subPath {
+	case "/api/v1/repo-status":
+		h.handleRepoStatus(w, r)
 	case "/api/v1/dependencies":
 		h.handleAddDependency(w, r)
 	case "/healthz":
@@ -98,9 +103,7 @@ func (h *Handler) handleAddDependency(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, repo := strings.TrimSpace(input.Owner), strings.TrimSpace(input.Repo)
-	validName := func(name string) bool {
-		return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\")
-	}
+
 	if !validName(owner) || !validName(repo) || input.Issue <= 0 || input.DependsOn <= 0 || input.Issue == input.DependsOn {
 		fail(http.StatusBadRequest, "invalid dependency")
 		return
@@ -327,4 +330,49 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+func validName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\")
+}
+func (h *Handler) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	owner, repo, _, refresh, err := h.parseRepoParams(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if !validName(owner) || !validName(repo) {
+		writeJSON(w, 400, map[string]string{"error": "invalid owner or repo"})
+		return
+	}
+	auth := gitea.AuthHeaders{
+		Cookie:        r.Header.Get("Cookie"),
+		Authorization: r.Header.Get("Authorization"),
+	}
+	enabled, err := h.dagSvc.IsRepoEnabled(r.Context(), owner, repo, refresh, auth)
+	if err != nil {
+		status := http.StatusBadGateway
+		if gitea.IsStatus(err, http.StatusUnauthorized) {
+			status = http.StatusUnauthorized
+		} else if gitea.IsStatus(err, http.StatusForbidden) {
+			status = http.StatusForbidden
+		} else if gitea.IsStatus(err, http.StatusNotFound) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	if enabled && h.cfg.GiteaToken != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if _, err := h.dagSvc.ReconcileRepoLabels(ctx, owner, repo, refresh, auth); err != nil {
+			log.Printf("repo status label reconciliation: %v", err)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"enabled": enabled, "topic": h.cfg.ManagedTopic})
 }

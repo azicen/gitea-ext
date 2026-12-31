@@ -106,7 +106,7 @@ export function ContextMenu({
             window.open(`${base}/${encodeURIComponent(graph.owner)}/${encodeURIComponent(graph.repo)}/projects/${graph.project}`, "_blank", "noopener,noreferrer");
           })}
           <hr />
-          {issue.external && item("跳转到所属依赖图并高亮", () => navigateToIssue(issue))}
+          {issue.external && item("跳转到所属活动网络图并高亮", () => navigateToIssue(issue))}
           {item("定位并高亮上下游链路", () => focusIssue(issue))}
           {links("前置依赖", "←", issue.depends_on)}
           {links("下游任务", "→", issue.blocks)}

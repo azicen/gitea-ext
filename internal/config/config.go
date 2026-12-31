@@ -10,31 +10,44 @@ import (
 
 // Config holds runtime configuration parsed from environment variables.
 type Config struct {
-	ListenAddr     string
-	BasePath       string
-	GiteaBaseURL   string
-	GiteaPublicURL string
-	GiteaToken     string
-	GiteaCLIPath   string
-	CacheTTL       time.Duration
-	WebhookSecret  string
-	DefaultOwner   string
-	DefaultRepo    string
-	DefaultProject int64
+	ManagedTopic      string
+	ReconcileInterval time.Duration
+	ListenAddr        string
+	BasePath          string
+	GiteaBaseURL      string
+	GiteaPublicURL    string
+	GiteaToken        string
+	GiteaCLIPath      string
+	CacheTTL          time.Duration
+	WebhookSecret     string
+	DefaultOwner      string
+	DefaultRepo       string
+	DefaultProject    int64
 }
 
 // Load parses configuration from environment variables with sensible defaults.
 func Load() (Config, error) {
 	cfg := Config{
-		ListenAddr:   envOr("LISTEN_ADDR", ":8080"),
-		BasePath:     normalizeBasePath(envOr("BASE_PATH", "/_ext/dag")),
-		GiteaBaseURL: strings.TrimRight(envOr("GITEA_BASE_URL", "http://gitea:3000"), "/"),
-		GiteaToken:   strings.TrimSpace(os.Getenv("GITEA_TOKEN")),
-		GiteaCLIPath: strings.TrimSpace(os.Getenv("GITEA_CLI_PATH")),
+		ListenAddr:    envOr("LISTEN_ADDR", ":8080"),
+		BasePath:      normalizeBasePath(envOr("BASE_PATH", "/_ext/dag")),
+		GiteaBaseURL:  strings.TrimRight(envOr("GITEA_BASE_URL", "http://gitea:3000"), "/"),
+		GiteaToken:    strings.TrimSpace(os.Getenv("GITEA_TOKEN")),
+		GiteaCLIPath:  strings.TrimSpace(os.Getenv("GITEA_CLI_PATH")),
 		WebhookSecret: strings.TrimSpace(os.Getenv("WEBHOOK_SECRET")),
-		DefaultOwner: strings.TrimSpace(os.Getenv("DEFAULT_OWNER")),
-		DefaultRepo:  strings.TrimSpace(os.Getenv("DEFAULT_REPO")),
+		DefaultOwner:  strings.TrimSpace(os.Getenv("DEFAULT_OWNER")),
+		DefaultRepo:   strings.TrimSpace(os.Getenv("DEFAULT_REPO")),
 	}
+
+	topic, set := os.LookupEnv("MANAGED_TOPIC")
+	if !set {
+		topic = "dag"
+	}
+	cfg.ManagedTopic = strings.ToLower(strings.TrimSpace(topic))
+	seconds, err := strconv.ParseUint(envOr("RECONCILE_INTERVAL_SECONDS", "300"), 10, 64)
+	if err != nil || seconds > uint64((1<<63-1)/time.Second) {
+		return Config{}, errors.New("RECONCILE_INTERVAL_SECONDS must be a non-negative integer within duration range")
+	}
+	cfg.ReconcileInterval = time.Duration(seconds) * time.Second
 
 	publicURL := strings.TrimSpace(os.Getenv("GITEA_PUBLIC_URL"))
 	if publicURL == "" {

@@ -175,3 +175,50 @@ func TestHandlers(t *testing.T) {
 		}
 	}
 }
+func TestRepoStatus(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/repos/alice/demo/topics" {
+			t.Error(r.URL)
+			w.WriteHeader(500)
+			return
+		}
+		switch calls.Add(1) {
+		case 1:
+			w.Write([]byte(`{"topics":["dag-foo"]}`))
+		case 2:
+			w.Write([]byte(`{"topics":["DAG"]}`))
+		default:
+			w.WriteHeader(403)
+		}
+	}))
+	defer srv.Close()
+	svc := dag.NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute)
+	h := NewHandler(config.Config{ManagedTopic: "dag"}, svc, fstest.MapFS{})
+	for _, tc := range []struct {
+		query   string
+		status  int
+		enabled bool
+	}{
+		{"", 400, false}, {"owner=..&repo=demo", 400, false}, {"owner=alice&repo=a%2Fb", 400, false},
+		{"owner=alice&repo=demo", 200, false},
+		{"owner=alice&repo=demo&refresh=yes", 200, true},
+		{"owner=alice&repo=demo", 200, true},
+		{"owner=alice&repo=demo&refresh=1", 403, false},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/repo-status?"+tc.query, nil))
+		if w.Code != tc.status {
+			t.Fatalf("%s: %d", tc.query, w.Code)
+		}
+		if w.Code == 200 {
+			var result struct {
+				Enabled *bool
+				Topic   string
+			}
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Enabled == nil || *result.Enabled != tc.enabled || result.Topic != "dag" {
+				t.Fatal(w.Body.String())
+			}
+		}
+	}
+}
