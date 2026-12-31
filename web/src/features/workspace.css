@@ -1,0 +1,50 @@
+.workspace { height:100%; display:flex; flex-direction:column; font-size:14px }
+.workspace nav { display:flex; flex:none; overflow:auto; background:var(--surface); border-bottom:1px solid var(--border); padding:0 10px }
+.workspace nav button { padding:12px 15px; border:0; border-bottom:3px solid transparent; background:none; color:var(--text); cursor:pointer; white-space:nowrap }
+.workspace nav button:hover,.workspace nav [aria-current] { color:var(--accent); border-color:var(--accent) }
+.workspace nav b { margin-left:6px; background:#cf222e; color:white; padding:2px 6px; border-radius:16px; font-size:12px }
+.ws-body { flex:1; min-height:0; overflow:auto; position:relative }
+.ws { padding:16px; max-width:1440px; margin:auto; overflow-wrap:anywhere; line-height:1.65 }
+.ws section,.ws fieldset,.ws .record { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:14px; min-width:0; margin:0 0 12px }
+.ws h3 { margin:0 0 10px; font-size:16px }
+.ws a { color:var(--accent); text-decoration:none }
+.ws a:hover { text-decoration:underline }
+.ws button,.ws input,.ws select,.ws textarea { padding:6px 10px; font:inherit; line-height:1.4; background:var(--surface); border:1px solid var(--border); color:inherit; border-radius:6px; max-width:100% }
+.ws button { cursor:pointer; flex:none }
+.ws button:hover,.ws [aria-pressed=true],.ws .record[aria-pressed=true] { background:var(--doing-bg); border-color:var(--accent); color:var(--accent) }
+.ws button.primary,.ws fieldset button:first-of-type { background:#1a7f37; color:white }
+.ws :disabled { opacity:.6; cursor:default }
+.ws .bar,.ws .line { display:flex; gap:8px; align-items:center; margin-bottom:12px }
+.ws .bar { flex-wrap:wrap }
+.ws .bar [aria-pressed] { border-radius:24px }
+.ws .line { justify-content:space-between; padding-top:8px; border-top:1px solid var(--border) }
+.ws .stats,.ws .pair,.ws .columns,.ws .split { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+.ws .stats { grid-template-columns:repeat(6,1fr) }
+.ws .stats strong { display:block; font-size:24px }
+.ws .stats section:last-child,.ws .chip.pending,.ws .chip.failed,.ws .chip.blocked { color:var(--blocked); background:var(--blocked-bg) }
+.ws .columns { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.ws .split { grid-template-columns:minmax(0,1fr) minmax(0,2fr) }
+.ws .split>div { max-height:calc(100dvh - 160px); overflow:auto }
+.ws .record { display:block; width:100%; text-align:left; overflow-wrap:anywhere }
+.ws .chip { display:inline-block; margin:3px; border-radius:12px; padding:1px 8px; font-size:12px; background:var(--surface-alt) }
+.ws .chip.succeeded,.ws .chip.resolved { background:var(--done-bg); color:var(--done) }
+.ws .chip.running { color:var(--doing); background:var(--doing-bg) }
+.ws progress { width:100%; accent-color:var(--done); display:block; margin:4px 0 12px }
+.ws fieldset label { display:block; margin-bottom:10px }
+.ws fieldset :is(input,textarea,select) { display:block; width:100% }
+.ws textarea { min-height:90px; resize:vertical }
+.ws pre { white-space:pre-wrap; padding:12px; background:var(--surface-alt); border-radius:6px; font:inherit }
+.ws [role=alert] { color:var(--blocked) }
+.ws .settings { max-width:640px; margin:auto }
+.ws [role=switch] { appearance:none; width:36px; padding:3px; border-radius:20px; background:var(--todo); cursor:pointer }
+.ws [role=switch]::before { display:block; content:""; width:14px; height:14px; background:white; border-radius:50% }
+.ws [role=switch]:checked { background:#1a7f37 }
+.ws [role=switch]:checked::before { transform:translateX(14px) }
+.workspace .drawer { position:absolute; inset:0 0 0 auto; z-index:50; overflow:auto; width:min(420px,100%); background:var(--bg); box-shadow:-6px 0 22px #0002; animation:slide-in .18s ease-out }
+@keyframes slide-in { from {transform:translateX(100%)} }
+@media(max-width:800px) {
+  .ws .stats { grid-template-columns:repeat(3,1fr) }
+  .ws .split,.ws .columns,.ws .pair { grid-template-columns:100% }
+  .ws .split>div { max-height:28dvh }
+  .ws { padding:8px }
+}

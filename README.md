@@ -2,6 +2,29 @@
 
 面向 Gitea 的轻量活动网络图（DAG）可视化与 `ready` 任务队列服务（Go 单二进制 + `go:embed` React Flow 前端）。
 
+## 仓库工作台
+
+打开 `https://git.example.com/_ext/dag/?owner=alice&repo=demo&tab=overview` 查看 `alice/demo` 的总控面板。省略 `tab` 时直接进入活动网络图，原有 `?view=dag` 嵌入入口继续可用。
+
+- **总控面板** 汇总任务状态、待拍板裁决、里程碑进度和最近五次派发。点击「定位」可在图上高亮任务。
+- **活动网络图** 右键 Issue 并选择「查看关联裁决与派发」，可在节点抽屉查看依赖和关联记录，跳转时自动按 Issue 筛选。
+- **裁决中心**（`tab=rulings`）支持新建、拍板和追加更正，原文只读。用 `&ruling=1` 选择记录 ID，或用 `&issue=8` 筛选。
+- **派发档案**（`tab=dispatches`）支持按 Issue、Agent 和状态查询，查看任务书、补充输出并更新状态。
+- **仓库设置**（`tab=settings`）展示配置来源。站点管理员可管理总开关、活动网络图、裁决中心、派发档案和标签守护，也可立即修复标签。
+
+### 裁决与派发 API
+
+以下路径相对于扩展挂载目录。列表查询必填 `owner=alice&repo=demo`，返回对象的 `items` 字段为记录数组。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET / POST | `/api/v1/rulings` | 列表（可选 issue、category、status）或新建裁决 |
+| GET | `/api/v1/rulings/{id}` | 裁决详情及更正时间线 |
+| POST | `/api/v1/rulings/{id}/decide` | 提交 decision_md，可选 category |
+| POST | `/api/v1/rulings/{id}/amendments` | 追加 body_md，可选 author |
+| GET / POST | `/api/v1/dispatches` | 列表（可选 issue、agent、status）或新建派发 |
+| GET / PATCH | `/api/v1/dispatches/{id}` | 查看详情或更新状态、输出、耗时及结束时间 |
+
 ## 功能
 
 - **实时拉取 Gitea 原生数据**：直接调用 Gitea REST API v1 读取 Issues、`/dependencies`、Projects 列。

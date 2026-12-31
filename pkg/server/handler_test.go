@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,12 +14,63 @@ import (
 
 	dagmodule "gitea-ext/module/dag"
 	dag "gitea-ext/module/dag/domain"
+	"gitea-ext/module/dispatch"
 	"gitea-ext/module/repo"
+	"gitea-ext/module/ruling"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/gorm"
 	"gitea-ext/pkg/server"
 )
+
+type archiveGateway struct{}
+
+func (archiveGateway) VerifyCaller(_ context.Context, a gitea.AuthHeaders) (gitea.CallerIdentity, error) {
+	return gitea.CallerIdentity{Authenticated: a.Authorization != ""}, nil
+}
+func (archiveGateway) CanAccessRepo(_ context.Context, o, n string, a gitea.AuthHeaders) (bool, error) {
+	return o == "alice" && n == "demo" && a.Authorization == "Bearer member", nil
+}
+func TestArchives(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	a := server.NewAuthenticator(archiveGateway{}, false)
+	h := server.NewHandler(config.Config{}, nil)
+	ruling.NewModule(db, a).Controller.Register(h)
+	dispatch.NewModule(db, a).Controller.Register(h)
+	const member = "Bearer member"
+	call := func(method, path, token, body string, status int, want string) {
+		t.Helper()
+		r := httptest.NewRequest(method, "https://git.example.com/api/v1/"+path, strings.NewReader(body))
+		r.Header.Set("Authorization", token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
+		}
+	}
+	for _, path := range []string{"rulings", "dispatches"} {
+		list := path + "?owner=alice&repo=demo&issue=2"
+		body := `{"owner":"alice","repo":"demo","title":"test","issue_numbers":[2],"category":"needs_user","body_md":"original"}`
+		for token, status := range map[string]int{"": 401, "Bearer denied": 403} {
+			call("GET", list, token, "", status, "")
+			call("POST", path, token, body, status, "")
+		}
+		call("POST", path, member, body, 201, `"id":1`)
+		call("GET", list, member, "", 200, `"items":[{`)
+		call("GET", path+"/1", "Bearer denied", "", 403, "")
+		call("GET", path+"/9", member, "", 404, "")
+	}
+	call("POST", "rulings/1/decide", member, `{"decision_md":"yes"}`, 200, `"status":"resolved"`)
+	call("POST", "rulings/1/decide", member, `{"decision_md":"no"}`, 409, "")
+	call("POST", "rulings/1/amendments", member, `{"body_md":"note"}`, 201, `"body_md":"note"`)
+	call("GET", "rulings/1", member, "", 200, `"amendment_count":1`)
+	call("PATCH", "dispatches/1", member, `{"status":"failed","output_md":"result"}`, 200, `"status":"failed"`)
+	call("GET", "dispatches/1", member, "", 200, `"output_md":"result"`)
+}
 
 func TestHandlers(t *testing.T) {
 	var writes atomic.Int32
@@ -251,6 +303,8 @@ func testHandler(t *testing.T, url string, disabled bool) *server.Handler {
 	}
 	h := server.NewHandler(cfg, nil)
 	m.Controller.Register(h)
+	ruling.NewModule(db, a).Controller.Register(h)
+	dispatch.NewModule(db, a).Controller.Register(h)
 	dagmodule.NewModule(client, m.Service, cfg, a).Controller.Register(h)
 	return h
 }

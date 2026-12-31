@@ -1,3 +1,5 @@
+import { apiBase, apiRequest } from "./client";
+export { ApiError } from "./client";
 export type Settings = {
   enabled: boolean;
   enable_dag: boolean;
@@ -15,34 +17,25 @@ export type Repo = {
 };
 type Result = { enabled: boolean; skipped: boolean; created: number; updated: number };
 
-export const base = location.pathname.replace(/\/admin\/?$/, "").replace(/\/$/, "") + "/";
-const endpoint = base + "api/v1/admin/repos";
+export const base = apiBase();
 const path = (owner: string, repo: string) => "/" + [owner, repo].map(encodeURIComponent).join("/");
 
-export class ApiError extends Error {
-  status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
+function request<T>(suffix="", options?:RequestInit) {
+  return apiRequest<T>("api/v1/admin/repos"+suffix, options);
 }
 
-async function request<T>(suffix = "", options?: RequestInit): Promise<T> {
-  const response = await fetch(endpoint + suffix, { ...options, credentials: "same-origin" });
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new ApiError(response.status, data?.error || "请求失败 " + response.status);
-  }
-  return response.json();
-}
+export const fetchRepoStatus = (owner:string,repo:string,refresh=false) =>
+  apiRequest<Pick<Repo,"enabled"|"source"|"config"> & {topic:string}>(
+    "api/v1/repo-status?" + new URLSearchParams({owner,repo,...(refresh?{refresh:"1"}:{})}));
 
 export const fetchAdminRepos = () => request<{ topic: string; items: Repo[] }>();
 export const saveRepoConfig = (owner: string, repo: string, config: Settings) =>
   request<{ item: Repo; reconcile: Result; reconcile_error?: string }>(path(owner, repo), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(config),
+    body: JSON.stringify({enabled:config.enabled, enable_dag:config.enable_dag,
+      enable_rulings:config.enable_rulings, enable_dispatches:config.enable_dispatches,
+      enable_label_guard:config.enable_label_guard}),
   });
 export const reconcileRepoLabels = (owner: string, repo: string) =>
   request<Result>(path(owner, repo) + "/reconcile", { method: "POST" });

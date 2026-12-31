@@ -1,3 +1,6 @@
+import { apiRequest } from "../../api/client";
+import { Failure, type Jump } from "../shared";
+import { IssueDrawer } from "./IssueDrawer";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Background,
@@ -76,11 +79,13 @@ function readInitialParams() {
   };
 }
 
-export function DagView() {
-  return <ReactFlowProvider><DagCanvas /></ReactFlowProvider>;
+type DagProps = { focusIssue?: number; onJumpTab: Jump; onLocation: () => void };
+export function DagView(props: DagProps) {
+  return <ReactFlowProvider><DagCanvas {...props} /></ReactFlowProvider>;
 }
 
-function DagCanvas() {
+function DagCanvas({focusIssue: requested, onJumpTab, onLocation}: DagProps) {
+  const [drawer,setDrawer] = useState<DagNodeData|null>(null);
   const { setCenter, getZoom, fitView } = useReactFlow<FlowNode>();
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -102,7 +107,10 @@ function DagCanvas() {
     }
     return new URLSearchParams(window.location.search).get("embed") === "1";
   }, []);
-  const [pendingFocus, setPendingFocus] = useState(initial.focus);
+  const [pendingFocus, setPendingFocus] = useState(requested ?? initial.focus);
+  useEffect(() => {
+    if (requested) setPendingFocus(requested);
+  }, [requested]);
   const [scope, setScope] = useState(initial.scope);
   const [showExternal, setShowExternal] = useState(true);
   const sequence = useRef(0);
@@ -142,16 +150,11 @@ function DagCanvas() {
         const sp = new URLSearchParams({ owner: o, repo: r, scope });
         if (p) sp.set("project", p);
         if (refresh) sp.set("refresh", "1");
-        const res = await fetch(`./api/v1/dag?${sp.toString()}`, {
-          credentials: "same-origin",
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || `HTTP ${res.status}`);
-        }
+        const data = await apiRequest<DagGraph>("api/v1/dag?" + sp);
         if (request !== sequence.current) return;
         setMenu(null);
-        setGraph(data as DagGraph);
+        setDrawer(null);
+        setGraph(data);
         setSelectedNum(null);
       } catch (err) {
         if (request !== sequence.current) return;
@@ -227,6 +230,7 @@ function DagCanvas() {
     sp.delete("focus");
     if (!p) sp.set("scope", "repo");
     window.history.replaceState(null, "", `?${sp.toString()}`);
+    onLocation();
 
     restoreLocation();
   };
@@ -502,7 +506,7 @@ function DagCanvas() {
         </div>
       )}
 
-      {error && <div className="banner banner-error">加载失败：{error}</div>}
+      {error && <div className="banner banner-error"><Failure error={error}/></div>}
       {graph?.has_cycle && (
         <div className="banner banner-warn">
           检测到循环依赖节点：{graph.cycle_nodes?.map((n) => `#${n}`).join(", ")}
@@ -593,8 +597,11 @@ function DagCanvas() {
           </ReactFlow>
         )}
       </main>
+      {drawer && <IssueDrawer issue={drawer} owner={owner} repo={repo}
+        onClose={() => setDrawer(null)} onJumpTab={onJumpTab} />}
       {menu && (
         <ContextMenu
+          showRelated={setDrawer}
           position={menu}
           graph={graph}
           close={closeMenu}

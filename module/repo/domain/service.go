@@ -65,7 +65,7 @@ func (s *Service) status(o, n string, c *RepoConfig, enabled bool) RepoStatus {
 			source = "default"
 			enabled = true
 		}
-		c = &RepoConfig{Owner: o, Repo: n, Enabled: enabled, EnableDAG: enabled, EnableLabelGuard: enabled}
+		c = &RepoConfig{Owner: o, Repo: n, Enabled: enabled, EnableDAG: enabled, EnableLabelGuard: enabled, EnableRulings: enabled, EnableDispatches: enabled}
 	}
 	return RepoStatus{Owner: o, Repo: n, Enabled: c.Enabled, Config: *c, Source: source, Topic: s.managedTopic}
 }

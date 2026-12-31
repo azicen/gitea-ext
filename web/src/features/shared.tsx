@@ -1,0 +1,62 @@
+import {useEffect,useState,type ReactNode} from "react";
+import type {Repository} from "../api/client";
+import type {DispatchRun} from "../api/dispatch";
+
+export type Jump = (tab:string, params?:{issue?:number;ruling?:number;focus?:number})=>void;
+export type PageProps = Repository & {jump:Jump; issue:string; ruling:number; refresh:()=>void};
+
+export function Failure({error}:{error:unknown}) {
+  return <p role="alert">请求失败：{String(error)}。请确认仓库名称、登录状态和访问权限。 <a target="_top"
+    href={"/user/login?redirect_to="+encodeURIComponent(location.pathname+location.search)}>前往 Gitea 登录</a></p>;
+}
+
+// Key each result by its complete query so a slow response cannot replace a newer selection.
+export function useLoad<T>(query:unknown, load:()=>Promise<T>) {
+  const key=JSON.stringify(query);
+  const [result,set]=useState<{key:string;data?:T;error?:unknown}>();
+  useEffect(()=>{
+    let active=true;
+    load().then(data=>{if(active)set({key,data})},error=>{if(active)set({key,error})});
+    return ()=>{active=false};
+  },[key]);
+  const current=result?.key===key?result:undefined;
+  return {data:current?.data, notice:current ? current.error ? <Failure error={current.error}/> : null : <p>加载中…</p>};
+}
+
+export function Issues({numbers}:{numbers:number[]}) {
+  return <>{numbers?.map(n=><span className="chip" key={n}>#{n}</span>)}</>;
+}
+
+export function Run({run:r}:{run:DispatchRun}) {
+  return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{r.status}</span>
+    <div>{r.agent_name || "—"} / {r.model_name || "—"} · {r.duration_ms>=1000?r.duration_ms/1000+" 秒":r.duration_ms+" 毫秒"} <Issues numbers={r.issue_numbers}/></div>
+  </div>;
+}
+
+export function Action({children,submit}:{children:ReactNode;submit:(field:(name:string)=>string,button:string)=>Promise<unknown>}) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState<unknown>();
+  return <form onSubmit={async e=>{
+    e.preventDefault();
+    const form=e.currentTarget;
+    const data=new FormData(form);
+    const button=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await submit(name=>String(data.get(name)??"").trim(),button?.value??"");
+      form.reset();
+    } catch(err){setError(err)} finally{setBusy(false)}
+  }}><fieldset disabled={busy}>{children}</fieldset>{!!error && <Failure error={error}/>}</form>;
+}
+
+export function Fields({issue}:{issue:string}) {
+  return <><label>标题<input required name="title"/></label>
+    <label>关联 Issue<input name="issues" defaultValue={issue} placeholder="8, 10" /></label></>;
+}
+export function numbers(value:string) {
+  if(!value)return [];
+  const values=value.split(/[,，]/).map(Number);
+  if(values.some(n=>!Number.isSafeInteger(n)||n<1))throw new Error("请用逗号分隔正整数");
+  return [...new Set(values)];
+}

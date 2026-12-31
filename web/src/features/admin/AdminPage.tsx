@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
 import "./admin.css";
 
-const sources = { db: "数据库", topic: "主题", default: "默认" };
-const switches = [["enabled", "总开关"], ["enable_dag", "活动网络图"], ["enable_label_guard", "标签守护"]] as const;
+export const sources = { db: "数据库", topic: "主题", default: "默认" };
+export const switches = [["enabled", "总开关"], ["enable_dag", "活动网络图"], ["enable_rulings", "裁决中心"], ["enable_dispatches", "派发档案"], ["enable_label_guard", "标签守护"]] as const;
 const defaults = { enabled: true, enable_dag: true, enable_label_guard: true, enable_dispatches: false, enable_rulings: false };
 
 export function AdminPage() {
@@ -103,7 +103,7 @@ export function AdminPage() {
         <strong>仓库列表 · {filtered.length}</strong>
         <input type="search" aria-label="搜索仓库" placeholder="搜索所有者或仓库名" value={query} onChange={e => setQuery(e.target.value)} />
       </header>
-      <small>更改后自动保存。裁决中心、派发档案为预留功能。</small>
+      <small>更改后自动保存。</small>
       {filtered.map(row => <article key={row.full_name}>
         <div>
           <strong>{row.full_name}</strong>

@@ -1,0 +1,78 @@
+package domain
+
+import (
+	"context"
+	"gitea-ext/pkg/server"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Service struct{ repo Repository }
+
+func NewService(repo Repository) *Service { return &Service{repo} }
+func normalize(v string) string           { return strings.ToLower(strings.TrimSpace(v)) }
+func validStatus(v string) bool {
+	return v == StatusRunning || v == StatusSucceeded || v == StatusFailed || v == StatusBlocked
+}
+func (in *CreateInput) Validate() error {
+	in.Owner, in.Repo = normalize(in.Owner), normalize(in.Repo)
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Status == "" {
+		in.Status = StatusRunning
+	}
+	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validStatus(in.Status) || in.DurationMs < 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, error) {
+	if err := in.Validate(); err != nil {
+		return nil, err
+	}
+	issues := []int64{}
+	for _, n := range in.IssueNumbers {
+		if n > 0 {
+			issues = append(issues, n)
+		}
+	}
+	slices.Sort(issues)
+	now := time.Now().UTC()
+	item := &DispatchRun{Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	item.UpdatedAt = now
+	if item.StartedAt.IsZero() {
+		item.StartedAt = now
+	}
+	if item.Status != StatusRunning && item.FinishedAt == nil {
+		item.FinishedAt = &now
+	}
+	if err := s.repo.Create(ctx, item); err != nil {
+		return nil, err
+	}
+	return item, nil
+}
+func (f *ListFilter) Validate() error {
+	f.Owner, f.Repo = normalize(f.Owner), normalize(f.Repo)
+	if !server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo) || f.IssueNumber < 0 || (f.Status != "" && !validStatus(f.Status)) {
+		return ErrInvalid
+	}
+	return nil
+}
+func (s *Service) List(ctx context.Context, f ListFilter) ([]DispatchRun, error) {
+	if err := f.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.List(ctx, f)
+}
+func (s *Service) Get(ctx context.Context, id int64) (*DispatchRun, error) {
+	return s.repo.Get(ctx, id)
+}
+func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*DispatchRun, error) {
+	if (in.Status != nil && !validStatus(*in.Status)) || (in.DurationMs != nil && *in.DurationMs < 0) {
+		return nil, ErrInvalid
+	}
+	if err := s.repo.Update(ctx, id, in, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, id)
+}

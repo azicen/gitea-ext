@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"gitea-ext/module/dag"
+	"gitea-ext/module/dispatch"
 	"gitea-ext/module/repo"
+	"gitea-ext/module/ruling"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/gorm"
@@ -63,6 +65,10 @@ func main() {
 	handler := server.NewHandler(cfg, staticFS)
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)
+	rulingMod := ruling.NewModule(db, authenticator)
+	dispatchMod := dispatch.NewModule(db, authenticator)
+	rulingMod.Controller.Register(handler)
+	dispatchMod.Controller.Register(handler)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,

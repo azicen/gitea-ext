@@ -13,6 +13,7 @@ interface Props {
   close: () => void;
   openIssue: (url: string) => void;
   navigateToIssue: (issue: DagNodeData) => void;
+  showRelated: (issue: DagNodeData) => void;
   focusIssue: (issue: DagNodeData) => void;
   fitCanvas: () => void;
   filterMilestone: (name: string) => void;
@@ -32,7 +33,7 @@ async function copyLink(issue: DagNodeData, notify: Props["notify"]) {
 }
 
 export function ContextMenu({
-  position, graph, close, openIssue, navigateToIssue, focusIssue, fitCanvas,
+  position, graph, close, showRelated, openIssue, navigateToIssue, focusIssue, fitCanvas,
   filterMilestone, reset, refresh, notify,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -107,6 +108,7 @@ export function ContextMenu({
           })}
           <hr />
           {issue.external && item("跳转到所属活动网络图并高亮", () => navigateToIssue(issue))}
+          {item("查看关联裁决与派发", () => showRelated(issue))}
           {item("定位并高亮上下游链路", () => focusIssue(issue))}
           {links("前置依赖", "←", issue.depends_on)}
           {links("下游任务", "→", issue.blocks)}
