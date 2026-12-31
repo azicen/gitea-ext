@@ -145,10 +145,17 @@
 
   function findMainContentContainer() {
     return (
-      document.querySelector(".page-content.repository .ui.container") ||
       document.querySelector(".page-content.repository") ||
       document.querySelector("main")
     );
+  }
+
+  function shouldPreserveChild(el) {
+    if (!el) return false;
+    if (el.id === FRAME_WRAP_ID) return true;
+    if (el.classList && el.classList.contains("secondary-nav")) return true;
+    if (el.tagName === "DIALOG") return true;
+    return false;
   }
 
   function findButtonHost() {
@@ -183,9 +190,9 @@
       return;
     }
 
-    // Hide original Gitea main body children while preserving navbar & repo header.
+    // Hide original Gitea main body children while preserving .secondary-nav & dialogs.
     for (const child of host.children) {
-      if (child.id === FRAME_WRAP_ID) continue;
+      if (shouldPreserveChild(child)) continue;
       if (child.dataset.giteaExtHidden !== "1") {
         child.dataset.giteaExtPrevDisplay = child.style.display || "";
         child.dataset.giteaExtHidden = "1";
@@ -197,12 +204,16 @@
       wrap = document.createElement("div");
       wrap.id = FRAME_WRAP_ID;
       wrap.style.width = "100%";
-      wrap.style.height = "calc(100vh - 170px)";
-      wrap.style.minHeight = "540px";
-      wrap.style.marginTop = "8px";
-      wrap.style.border = "1px solid var(--color-secondary, #d0d7de)";
-      wrap.style.borderRadius = "6px";
-      wrap.style.overflow = "hidden";
+      wrap.style.padding = "0 16px 16px";
+      wrap.style.boxSizing = "border-box";
+
+      const box = document.createElement("div");
+      box.style.width = "100%";
+      box.style.height = "calc(100vh - 190px)";
+      box.style.minHeight = "560px";
+      box.style.border = "1px solid var(--color-secondary, #d0d7de)";
+      box.style.borderRadius = "6px";
+      box.style.overflow = "hidden";
 
       const iframe = document.createElement("iframe");
       iframe.src = buildDagUrl();
@@ -210,7 +221,8 @@
       iframe.style.height = "100%";
       iframe.style.border = "0";
       iframe.setAttribute("title", "DAG 依赖图");
-      wrap.appendChild(iframe);
+      box.appendChild(iframe);
+      wrap.appendChild(box);
       host.appendChild(wrap);
     } else {
       wrap.style.display = "block";
