@@ -32,8 +32,9 @@ func TestRunFreshAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read footer: %v", err)
 	}
-	if !strings.Contains(string(gotFooter), DefaultScriptURL) {
-		t.Fatalf("footer missing script url: %s", gotFooter)
+	wantURL := DefaultScriptURL + "?v=" + scriptVersion()
+	if !strings.Contains(string(gotFooter), wantURL) {
+		t.Fatalf("footer missing versioned script url %q: %s", wantURL, gotFooter)
 	}
 
 	// Second run should be a no-op.

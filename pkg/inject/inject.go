@@ -2,6 +2,8 @@ package inject
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -34,8 +36,8 @@ func Run(customDir, scriptURL string) (Result, error) {
 		return Result{}, errors.New("custom dir must not be empty")
 	}
 	scriptURL = strings.TrimSpace(scriptURL)
-	if scriptURL == "" {
-		scriptURL = DefaultScriptURL
+	if scriptURL == "" || scriptURL == DefaultScriptURL {
+		scriptURL = DefaultScriptURL + "?v=" + scriptVersion()
 	}
 
 	assetsDir := filepath.Join(customDir, "public", "assets")
@@ -73,6 +75,11 @@ func Run(customDir, scriptURL string) (Result, error) {
 		FooterPath:    footerPath,
 		FooterUpdated: footerUpdated,
 	}, nil
+}
+
+func scriptVersion() string {
+	sum := sha256.Sum256(deploy.EmbedJS)
+	return hex.EncodeToString(sum[:4])
 }
 
 func mergeFooter(existing, block string) string {

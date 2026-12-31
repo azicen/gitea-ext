@@ -89,7 +89,7 @@ export function AdminPage() {
   return <main className="admin-page">
     <section>
       <header>
-        <div><h1>活动网络图 · 仓库管理</h1>回退主题 <code>{topic ?? "…"}</code>{topic === "" && "未设置，默认启用"}</div>
+        <div><h1>调度台 · 仓库管理</h1>回退主题 <code>{topic ?? "…"}</code>{topic === "" && "未设置，默认启用"}</div>
         <button disabled={busy} onClick={refresh}>刷新</button>
       </header>
       {notice.text && <p role="status" className={notice.error ? "warning" : ""}>{notice.text}</p>}
@@ -108,7 +108,7 @@ export function AdminPage() {
         <div>
           <strong>{row.full_name}</strong>
           <span>{row.source === "topic" && !row.enabled ? "未启用" : sources[row.source]}</span>
-          <a target="_blank" rel="noopener noreferrer" href={base + "?" + new URLSearchParams({ owner: row.owner, repo: row.repo })}>打开活动网络图 ↗</a>
+          <a target="_blank" rel="noopener noreferrer" href={base + "?" + new URLSearchParams({ owner: row.owner, repo: row.repo })}>打开调度台 ↗</a>
         </div>
         {switches.map(([key, label]) => <label key={key}>
           <input type="checkbox" role="switch" disabled={busy} checked={row.config[key]}

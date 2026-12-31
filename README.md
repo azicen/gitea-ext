@@ -31,7 +31,7 @@
 - **自动状态分类**：已关闭的任务为 `done`。开放任务先看独占标签，再看旧标签和看板列。其余任务有未关闭的前置依赖时为 `todo`，否则为 `ready`。
 - **环检测**：自动标记循环依赖节点并顶部告警。
 - **AI 调度接口**：`GET /api/v1/ready?owner=<o>&repo=<r>&project=<id>` 直接返回当前可并行启动的任务列表。
-- **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl` 与 `gitea-ext-embed.js`，在 Gitea 看板/工单页挂载「活动网络图」切换按钮，支持 `?view=dag` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
+- **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl`（附带内容哈希 `?v=<hash>` 防缓存）与 `gitea-ext-embed.js`，在 Gitea 仓库顶栏挂载「调度台」（默认进入总控面板）、在看板工具栏挂载「本看板网络图」按钮，支持 `?view=dag` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
 
 ## 全局仓库管理
 
