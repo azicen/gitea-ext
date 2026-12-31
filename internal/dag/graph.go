@@ -306,7 +306,7 @@ func BuildGraph(
 		}
 
 		htmlURL := it.HTMLURL
-		if htmlURL == "" && publicURL != "" {
+		if publicURL != "" {
 			htmlURL = fmt.Sprintf("%s/%s/%s/issues/%d", strings.TrimRight(publicURL, "/"), owner, repo, it.Number)
 		}
 

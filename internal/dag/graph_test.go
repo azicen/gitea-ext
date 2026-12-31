@@ -15,7 +15,7 @@ import (
 
 func TestBuildGraphStatuses(t *testing.T) {
 	issues := []gitea.Issue{
-		{Number: 1, Title: "T1", State: "closed", Milestone: &gitea.Milestone{Title: "REQ-000"}},
+		{Number: 1, Title: "T1", State: "closed", HTMLURL: "http://internal-gitea:3000/alice/demo/issues/1", Milestone: &gitea.Milestone{Title: "REQ-000"}},
 		{Number: 2, Title: "T2", State: "open", Milestone: &gitea.Milestone{Title: "REQ-000"}},
 		{Number: 3, Title: "T3", State: "open", Milestone: &gitea.Milestone{Title: "REQ-001"}},
 		{Number: 4, Title: "T4", State: "open", Milestone: &gitea.Milestone{Title: "REQ-001"}},
@@ -61,6 +61,9 @@ func TestBuildGraphStatuses(t *testing.T) {
 		4: StatusTodo,
 		5: StatusBlocked,
 		6: StatusBlocked,
+	}
+	if statusOf[1] != StatusDone || g.Nodes[0].HTMLURL != "https://git.example.com/alice/demo/issues/1" {
+		t.Fatalf("expected public html_url override, got %q", g.Nodes[0].HTMLURL)
 	}
 	for num, ws := range want {
 		if statusOf[num] != ws {
