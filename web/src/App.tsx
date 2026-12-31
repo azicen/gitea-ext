@@ -94,6 +94,14 @@ function DagCanvas() {
   }, [toast]);
 
   const initial = useMemo(readInitialParams, []);
+  const isEmbedded = useMemo(() => {
+    try {
+      if (window.parent !== window) return true;
+    } catch {
+      return true;
+    }
+    return new URLSearchParams(window.location.search).get("embed") === "1";
+  }, []);
   const [pendingFocus, setPendingFocus] = useState(initial.focus);
   const [scope, setScope] = useState(initial.scope);
   const [showExternal, setShowExternal] = useState(true);
@@ -372,38 +380,40 @@ function DagCanvas() {
     <div className="app">
       <header className="toolbar">
         <div className="toolbar-group">
-          <form className="repo-form" onSubmit={handleSubmit}>
-            <input
-              className="repo-input"
-              placeholder="owner"
-              value={draftOwner}
-              onChange={(e) => setDraftOwner(e.target.value)}
-            />
-            <span>/</span>
-            <input
-              className="repo-input"
-              placeholder="repo"
-              value={draftRepo}
-              onChange={(e) => setDraftRepo(e.target.value)}
-            />
-            <input
-              className="repo-input repo-input-sm"
-              placeholder="看板ID"
-              value={draftProject}
-              onChange={(e) => setDraftProject(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary">
-              加载
-            </button>
-          </form>
-        </div>
-
-        <div className="toolbar-group">
+          {!(isEmbedded && owner && repo) && (
+            <form className="repo-form" onSubmit={handleSubmit}>
+              <input
+                className="repo-input"
+                placeholder="owner"
+                value={draftOwner}
+                onChange={(e) => setDraftOwner(e.target.value)}
+              />
+              <span>/</span>
+              <input
+                className="repo-input"
+                placeholder="repo"
+                value={draftRepo}
+                onChange={(e) => setDraftRepo(e.target.value)}
+              />
+              <input
+                className="repo-input repo-input-sm"
+                placeholder="看板ID"
+                value={draftProject}
+                onChange={(e) => setDraftProject(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                加载
+              </button>
+            </form>
+          )}
           <div className="scope-switch">
             <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
             <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
               onClick={() => changeScope("project")}>仅当前看板</button>
           </div>
+        </div>
+
+        <div className="toolbar-group">
           <select
             className="select"
             value={milestoneFilter}

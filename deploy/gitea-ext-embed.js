@@ -183,6 +183,7 @@
 
   function buildDagUrl() {
     const sp = new URLSearchParams({ owner, repo });
+    sp.set("embed", "1");
     sp.set("scope", currentScope());
     const focus = parsePositiveInt(new URLSearchParams(window.location.search).get("focus"));
     if (focus) sp.set("focus", String(focus));
@@ -269,12 +270,12 @@
     }
   }
 
-  function makeButton(scope, back = false) {
+  function makeButton(scope) {
     const link = document.createElement("a");
-    link.id = back ? BTN_ID + "-back" : scope === "repo" ? BTN_ID : BTN_ID + "-project";
-    link.className = scope === "repo" || back ? "item" : "ui primary compact button";
+    link.id = scope === "repo" ? BTN_ID : BTN_ID + "-project";
+    link.className = scope === "repo" ? "item" : "ui primary compact button";
     link.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-weight:600";
-    if (scope === "repo" || back) link.style.color = "var(--color-primary)";
+    if (scope === "repo") link.style.color = "var(--color-primary)";
     const url = new URL(window.location.href);
     if (!match || match[5]) {
       url.pathname = base + "/issues";
@@ -282,7 +283,8 @@
     }
     url.hash = "";
     url.searchParams.delete("focus");
-    if (back) {
+    if (scope === "repo" && isDagView()) {
+      link.classList.add("active");
       url.searchParams.delete(VIEW_PARAM);
       url.searchParams.delete("scope");
     } else {
@@ -291,7 +293,7 @@
     }
     link.href = url.href;
     link.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="6" width="4" height="4" rx="1"/><path d="M5 8h3M11 3H8v10h3"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1"/></svg>';
-    link.append(back ? "返回原视图" : "依赖图");
+    link.append("依赖图");
     return link;
   }
 
@@ -304,10 +306,6 @@
       const button = makeButton("repo");
       if (anchor) anchor.after(button);
       else (nav.querySelector(".menu") || nav).prepend(button);
-      if (match && !match[5] && isDagView()) {
-        button.classList.toggle("active", currentScope() === "repo");
-        button.after(makeButton(currentScope(), true));
-      }
     }
     if (!projectId || document.getElementById(BTN_ID + "-project")) return;
     const host = findMainContentContainer();
