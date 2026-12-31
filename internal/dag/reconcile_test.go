@@ -11,7 +11,7 @@ import (
 )
 
 func TestManagedRepos(t *testing.T) {
-	for _, topic := range []string{"activity-network-diagram", "ACTIVITY-NETWORK-DIAGRAM", "activity-network-diagram-extra"} {
+	for _, topic := range []string{"activitynetworkdiagram", "ACTIVITYNETWORKDIAGRAM", "activitynetworkdiagram-extra"} {
 		t.Run(topic, func(t *testing.T) {
 			want := DefaultManagedLabels()
 			var labels []gitea.Label
@@ -20,7 +20,7 @@ func TestManagedRepos(t *testing.T) {
 				out := json.NewEncoder(w)
 				switch r.Method + " " + r.URL.Path {
 				case "GET /api/v1/repos/search":
-					if r.URL.Query().Get("topic") != "true" || r.URL.Query().Get("q") != "activity-network-diagram" {
+					if r.URL.Query().Get("topic") != "true" || r.URL.Query().Get("q") != "activitynetworkdiagram" {
 						t.Error(r.URL)
 					}
 					w.Write([]byte(`{"ok":true,"data":[{"name":"demo","full_name":"alice/demo","owner":{"login":"alice"}}]}`))
@@ -54,13 +54,13 @@ func TestManagedRepos(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			s := NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute).WithManagedTopic(" Activity-Network-Diagram ")
+			s := NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute).WithManagedTopic(" ActivityNetworkDiagram ")
 			ctx := context.Background()
 			created, updated, err := s.ReconcileAllManagedRepos(ctx)
 			if err != nil || updated != 0 {
 				t.Fatal(updated, err)
 			}
-			if topic == "activity-network-diagram-extra" {
+			if topic == "activitynetworkdiagram-extra" {
 				if reads != 0 || created != 0 || len(labels) != 0 {
 					t.Fatal("disabled repository accessed")
 				}

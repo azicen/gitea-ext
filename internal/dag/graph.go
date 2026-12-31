@@ -125,7 +125,7 @@ func NewService(client *gitea.Client, ttl time.Duration) *Service {
 	return &Service{
 		client:       client,
 		ttl:          ttl,
-		managedTopic: "activity-network-diagram", topics: make(map[string]topicEntry), reconciles: make(map[string]*repoReconcile),
+		managedTopic: "activitynetworkdiagram", topics: make(map[string]topicEntry), reconciles: make(map[string]*repoReconcile),
 		cache: make(map[string]cacheEntry),
 	}
 }
