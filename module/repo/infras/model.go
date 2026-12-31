@@ -1,9 +1,6 @@
 package infras
 
-import (
-	"gorm.io/gorm"
-	"time"
-)
+import "time"
 
 type RepoConfigModel struct {
 	Owner            string `gorm:"uniqueIndex:idx_repo_configs_owner_repo"`
@@ -17,4 +14,3 @@ type RepoConfigModel struct {
 }
 
 func (RepoConfigModel) TableName() string { return "repo_configs" }
-func AutoMigrate(db *gorm.DB) error       { return db.AutoMigrate(&RepoConfigModel{}) }

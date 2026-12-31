@@ -85,7 +85,11 @@ func (c *Client) VerifyCaller(ctx context.Context, auth AuthHeaders) (CallerIden
 	default:
 		return empty, unexpectedStatus(code)
 	}
-	code, err = c.probe(ctx, "/admin", auth, nil)
+	cookie := AuthHeaders{Cookie: auth.Cookie}
+	code, err = c.probe(ctx, "/-/admin", cookie, nil)
+	if err == nil && code == http.StatusNotFound {
+		code, err = c.probe(ctx, "/admin", cookie, nil)
+	}
 	if err != nil {
 		return empty, err
 	}

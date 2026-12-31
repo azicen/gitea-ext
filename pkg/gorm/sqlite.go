@@ -1,11 +1,15 @@
 package gorm
 
 import (
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gitea-ext/migration"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 func Open(path string) (*gorm.DB, error) {
@@ -28,6 +32,10 @@ func Open(path string) (*gorm.DB, error) {
 			pool.Close()
 			return nil, err
 		}
+	}
+	if err := migration.Up(context.Background(), pool); err != nil {
+		pool.Close()
+		return nil, err
 	}
 	return db, nil
 }

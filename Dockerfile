@@ -6,7 +6,7 @@ RUN pnpm install --frozen-lockfile || pnpm install
 COPY web/ ./
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go-builder
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src
@@ -14,6 +14,7 @@ COPY go.mod go.sum* ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY pkg/ ./pkg/
+COPY migration/ ./migration/
 COPY module/ ./module/
 COPY deploy/ ./deploy/
 COPY web/embed.go ./web/embed.go

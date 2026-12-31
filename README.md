@@ -22,6 +22,7 @@
 
 ## 目录结构
 
+- `migration/sqlite/` 存放 SQLite 迁移脚本。打开数据库时，goose 自动执行待应用的迁移，并在 `sys_db_version` 表中记录版本。
 - `pkg/` 提供配置、SQLite 连接、Gitea 客户端、注入工具和 HTTP 路由。
 - `module/repo/` 的 `domain/` 处理仓库状态与标签规则，`infras/` 实现 GORM 存储，`interfaces/` 处理 HTTP 请求，`server/` 负责定时巡检。
 - `module/dag/` 的 `domain/` 构建依赖图，`interfaces/` 处理图、就绪队列、依赖和 Webhook 请求，`infras/` 复用 `pkg/gitea/` 访问上游。各模块通过 `di.go` 手动装配。

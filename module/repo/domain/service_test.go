@@ -107,9 +107,6 @@ func database(t *testing.T) ConfigRepository {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { gorm.Close(db) })
-	if e = infras.AutoMigrate(db); e != nil {
-		t.Fatal(e)
-	}
 	return infras.NewRepository(db)
 }
 

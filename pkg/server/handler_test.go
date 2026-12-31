@@ -303,7 +303,7 @@ func TestAuthentication(t *testing.T) {
 				return
 			}
 			w.WriteHeader(404)
-		case "/user/settings", "/admin", "/alice/demo":
+		case "/user/settings", "/-/admin", "/admin", "/alice/demo":
 			if token != "" {
 				t.Error("unexpected authorization on web probe")
 			}
@@ -311,8 +311,22 @@ func TestAuthentication(t *testing.T) {
 				http.Redirect(w, r, "/user/login", 302)
 				return
 			}
-			if r.URL.Path == "/admin" && cookie != "session=admin" {
-				w.WriteHeader(403)
+			switch r.URL.Path {
+			case "/-/admin":
+				switch cookie {
+				case "session=admin":
+				case "session=legacy", "session=missing":
+					w.WriteHeader(404)
+				default:
+					w.WriteHeader(403)
+				}
+			case "/admin":
+				if cookie == "session=missing" {
+					w.WriteHeader(404)
+				} else if cookie != "session=legacy" {
+					t.Error("unexpected legacy admin probe")
+					w.WriteHeader(500)
+				}
 			}
 		default:
 			t.Error("unexpected upstream request or redirect")
@@ -338,6 +352,8 @@ func TestAuthentication(t *testing.T) {
 		check(method, path, "session=admin", "Bearer member", 403)
 	}
 	check("GET", "admin/repos", "session=admin", "", 200)
+	check("GET", "admin/repos", "session=legacy", "", 200)
+	check("GET", "admin/repos", "session=missing", "", 403)
 	check("GET", "admin/repos", "", "Bearer admin", 200)
 	before := probes.Load()
 	for _, endpoint := range []string{"dag", "ready", "repo-status"} {
