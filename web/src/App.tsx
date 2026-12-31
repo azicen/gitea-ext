@@ -537,7 +537,12 @@ function DagCanvas() {
               const downstream = start.handleType === "source";
               const query = new URLSearchParams();
               query.set(downstream ? "ext_blocked_by" : "ext_blocking", String(issueNum));
-              if (graph.project > 0) query.set("ext_project", String(graph.project));
+              if (graph.project > 0) {
+                query.set("project", String(graph.project));
+                query.set("ext_project", String(graph.project));
+              }
+              const milestone = graph.nodes.find((issue) => issue.number === issueNum)?.milestone?.trim();
+              if (milestone) query.set("ext_milestone", milestone);
               window.open(`${path}?${query}`, "_blank", "noopener,noreferrer");
               setToast({ message: downstream
                 ? `已打开新建下游任务页（保存后自动绑定前置 #${issueNum}）`

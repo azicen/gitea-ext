@@ -50,12 +50,36 @@
       error: "var(--color-red-light, #ffebe9)",
     };
     banner.style.cssText = `display:flex;align-items:center;justify-content:space-between;gap:12px;
-      padding:10px 14px;margin-bottom:12px;border-radius:6px;background:${colors[variant]};
+      box-sizing:border-box;width:100%;max-width:100%;margin:12px 0;flex-wrap:wrap;overflow-wrap:anywhere;
+      padding:10px 14px;border-radius:6px;background:${colors[variant]};
       color:var(--color-text, #24292f)`;
     banner.textContent = message;
     if (extraButton) banner.append(extraButton);
-    (document.querySelector("form.new.issue") || findMainContentContainer() || document.body).prepend(banner);
+    (document.querySelector(".page-content.repository.new.issue > .ui.container") ||
+      document.querySelector("form.new.issue") || findMainContentContainer() || document.body).prepend(banner);
     return banner;
+  }
+
+  function selectSidebarOption(inputName, matchFn) {
+    function attempt() {
+      const input = document.querySelector(`.issue-sidebar-combo input.combo-value[name="${inputName}"]`);
+      const combo = input?.closest(".issue-sidebar-combo");
+      if (!combo) return false;
+      const item = Array.from(combo.querySelectorAll('.menu .item, [role="option"]')).find(matchFn);
+      if (!item) return false;
+      const value = item.getAttribute("data-value") || item.getAttribute("data-id");
+      const selected = () => value && input.value.split(",").some((id) => id.trim() === value);
+      if (selected() || item.matches('.active, [aria-selected="true"]')) return true;
+      item.click();
+      if (value && !selected()) {
+        input.value = value;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return true;
+    }
+    if (!attempt()) setTimeout(() => {
+      if (!attempt()) setTimeout(attempt, 350);
+    }, 150);
   }
 
   function prepareRelation(key) {
@@ -63,6 +87,10 @@
     const blockedBy = parsePositiveInt(params.get("ext_blocked_by"));
     const blocking = parsePositiveInt(params.get("ext_blocking"));
     const project = parsePositiveInt(params.get("ext_project"));
+    const milestone = params.get("ext_milestone")?.trim();
+    if (project) selectSidebarOption("project_ids", (item) =>
+      item.getAttribute("data-value") === String(project) || item.getAttribute("data-id") === String(project));
+    if (milestone) selectSidebarOption("milestone_id", (item) => (item.textContent || "").trim() === milestone);
     if (!blockedBy && !blocking) return;
     sessionStorage.setItem(key, JSON.stringify({ blockedBy, blocking, project, createdAt: Date.now() }));
 
@@ -71,17 +99,18 @@
     if (blocking) relations.push(`将阻塞 #${blocking}`);
     const cancel = document.createElement("button");
     cancel.type = "button";
+    cancel.style.cssText = "flex-shrink:0;white-space:nowrap;";
     cancel.className = "ui mini button";
     cancel.textContent = "取消绑定";
     const banner = showBanner(
       `保存后将自动绑定：${relations.join("、")}（由 DAG 拉线创建）` +
-        (project ? ` 来源看板 #${project}` : ""),
+        (project ? `｜项目 #${project}` : "") + (milestone ? `｜里程碑 ${milestone}` : ""),
       "info", cancel
     );
     cancel.addEventListener("click", () => {
       sessionStorage.removeItem(key);
       banner.remove();
-      for (const name of ["ext_blocked_by", "ext_blocking", "ext_project"]) params.delete(name);
+      for (const name of ["ext_blocked_by", "ext_blocking"]) params.delete(name);
       const search = params.toString();
       window.history.replaceState(window.history.state, "", location.pathname + (search ? "?" + search : "") + location.hash);
     });
@@ -110,11 +139,10 @@
     const headers = { "Content-Type": "application/json" };
     const token = readCsrfToken();
     if (token) headers["X-Csrf-Token"] = token;
-    const base = `/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`;
     for (const [issue, index] of pairs) {
-      const response = await fetch(`${base}/${issue}/dependencies`, {
+      const response = await fetch(`${EXT_BASE}api/v1/dependencies`, {
         method: "POST", credentials: "same-origin", headers,
-        body: JSON.stringify({ owner, repo, index }),
+        body: JSON.stringify({ owner, repo, issue, depends_on: index }),
       });
       if (!response.ok) throw new Error(`#${issue} 添加前置 #${index} 失败（HTTP ${response.status}）`);
     }

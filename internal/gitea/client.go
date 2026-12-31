@@ -1,6 +1,7 @@
 package gitea
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -236,12 +237,27 @@ func (c *Client) getJSON(ctx context.Context, path string, auth AuthHeaders, out
 	if c.token == "" && c.cliPath != "" {
 		return c.getJSONViaCLI(ctx, path, out)
 	}
-	reqURL := c.baseURL + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	return c.doJSON(ctx, http.MethodGet, path, auth, nil, out)
+}
+
+func (c *Client) AddDependency(ctx context.Context, owner, repo string, issueIndex, dependsOn int64, auth AuthHeaders) error {
+	path := fmt.Sprintf("/api/v1/repos/%s/%s/issues/%d/dependencies", url.PathEscape(owner), url.PathEscape(repo), issueIndex)
+	payload, err := json.Marshal(map[string]any{"owner": owner, "repo": repo, "index": dependsOn})
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, http.MethodPost, path, auth, bytes.NewReader(payload), nil)
+}
+
+func (c *Client) doJSON(ctx context.Context, method, path string, auth AuthHeaders, payload io.Reader, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, payload)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "token "+c.token)
 	} else {
@@ -270,7 +286,7 @@ func (c *Client) getJSON(ctx context.Context, path string, auth AuthHeaders, out
 		}
 		return &APIError{StatusCode: resp.StatusCode, Path: path, Message: msg}
 	}
-	if len(body) == 0 {
+	if out == nil || len(body) == 0 {
 		return nil
 	}
 	return json.Unmarshal(body, out)

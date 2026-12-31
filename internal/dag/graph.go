@@ -512,3 +512,11 @@ func detectCycleNodes(issues []gitea.Issue, dependsOn map[int64][]int64) map[int
 	}
 	return inCycle
 }
+
+func (s *Service) AddDependency(ctx context.Context, owner, repo string, issueIndex, dependsOn int64, auth gitea.AuthHeaders) error {
+	if err := s.client.AddDependency(ctx, owner, repo, issueIndex, dependsOn, auth); err != nil {
+		return err
+	}
+	s.InvalidateRepo(owner, repo)
+	return nil
+}

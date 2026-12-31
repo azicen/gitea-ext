@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -53,6 +55,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch subPath {
+	case "/api/v1/dependencies":
+		h.handleAddDependency(w, r)
 	case "/healthz":
 		h.handleHealth(w, r)
 	case "/api/v1/dag":
@@ -64,6 +68,54 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.handleStatic(w, r, subPath)
 	}
+}
+
+func (h *Handler) handleAddDependency(w http.ResponseWriter, r *http.Request) {
+	fail := func(status int, msg string) { writeJSON(w, status, map[string]string{"error": msg}) }
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		fail(http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if origins := r.Header.Values("Origin"); len(origins) > 0 {
+		origin, err := url.Parse(origins[0])
+		if len(origins) != 1 || err != nil || origin.Host == "" || origin.User != nil ||
+			(origin.Scheme != "https" && origin.Scheme != "http") ||
+			(!strings.EqualFold(origin.Host, r.Host) && !strings.EqualFold(origin.Host, r.Header.Get("X-Forwarded-Host"))) {
+			fail(http.StatusForbidden, "invalid origin")
+			return
+		}
+	}
+	var input struct {
+		Owner     string `json:"owner"`
+		Repo      string `json:"repo"`
+		Issue     int64  `json:"issue"`
+		DependsOn int64  `json:"depends_on"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil || json.Unmarshal(body, &input) != nil {
+		fail(http.StatusBadRequest, "invalid request body")
+		return
+	}
+	owner, repo := strings.TrimSpace(input.Owner), strings.TrimSpace(input.Repo)
+	validName := func(name string) bool {
+		return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\")
+	}
+	if !validName(owner) || !validName(repo) || input.Issue <= 0 || input.DependsOn <= 0 || input.Issue == input.DependsOn {
+		fail(http.StatusBadRequest, "invalid dependency")
+		return
+	}
+	auth := gitea.AuthHeaders{Cookie: r.Header.Get("Cookie"), Authorization: r.Header.Get("Authorization")}
+	if err := h.dagSvc.AddDependency(r.Context(), owner, repo, input.Issue, input.DependsOn, auth); err != nil {
+		status := http.StatusBadGateway
+		var apiErr *gitea.APIError
+		if errors.As(err, &apiErr) {
+			status = apiErr.StatusCode
+		}
+		fail(status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (h *Handler) handleHealth(w http.ResponseWriter, _ *http.Request) {

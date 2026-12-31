@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -15,6 +17,7 @@ import (
 )
 
 func TestHandlers(t *testing.T) {
+	var writes atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -32,6 +35,18 @@ func TestHandlers(t *testing.T) {
 		case "/api/v1/repos/alice/demo/issues/1/dependencies":
 			_ = json.NewEncoder(w).Encode([]gitea.Issue{})
 		case "/api/v1/repos/alice/demo/issues/2/dependencies":
+			if r.Method == http.MethodPost {
+				writes.Add(1)
+				var payload map[string]any
+				if json.NewDecoder(r.Body).Decode(&payload) != nil || len(payload) != 3 || payload["owner"] != "alice" || payload["repo"] != "demo" || payload["index"] != float64(1) {
+					t.Errorf("unexpected payload %v", payload)
+				}
+				if r.Header.Get("Authorization") != "token tok" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Accept") != "application/json" {
+					t.Error("unexpected dependency headers")
+				}
+				w.WriteHeader(http.StatusCreated)
+				return
+			}
 			_ = json.NewEncoder(w).Encode([]gitea.Issue{{Number: 1}})
 		default:
 			http.NotFound(w, r)
@@ -66,7 +81,39 @@ func TestHandlers(t *testing.T) {
 	if json.Unmarshal(scoped.Body.Bytes(), &result) != nil || result.Scope != "project" || result.Count != 0 || len(result.Items) != 0 {
 		t.Fatal(scoped.Body.String())
 	}
-	svc.InvalidateRepo("alice", "demo")
+	t.Run("add dependency", func(t *testing.T) {
+		const valid = `{"owner":"alice","repo":"demo","issue":2,"depends_on":1}`
+		const origin = "https://git.example.com"
+		for _, tc := range []struct {
+			method, body, source string
+			status               int
+		}{
+			{"GET", valid, "", 405},
+			{"POST", valid, "https://git.example.com:8443", 403},
+			{"POST", valid + "{}", "", 400},
+			{"POST", valid + strings.Repeat(" ", 64<<10), "", 400},
+			{"POST", strings.Replace(valid, "alice", "", 1), "", 400},
+			{"POST", strings.Replace(valid, "demo", " ", 1), "", 400},
+			{"POST", strings.Replace(valid, "2", "0", 1), "", 400},
+			{"POST", strings.Replace(valid, "1", "0", 1), "", 400},
+			{"POST", strings.Replace(valid, "2", "1", 1), "", 400},
+			{"POST", valid, origin, 200},
+		} {
+			req := httptest.NewRequest(tc.method, origin+"/_ext/dag/api/v1/dependencies", strings.NewReader(tc.body))
+			if tc.source != "" {
+				req.Header.Set("Origin", tc.source)
+			}
+			req.Header.Set("Authorization", "Bearer demo")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.status || (tc.status == 200 && strings.TrimSpace(rec.Body.String()) != `{"ok":true}`) {
+				t.Fatalf("expected %d, got %d %s", tc.status, rec.Code, rec.Body.String())
+			}
+		}
+		if writes.Load() != 1 || svc.InvalidateRepo("alice", "demo") != 0 {
+			t.Fatal("expected one write and cleared cache")
+		}
+	})
 	// 1. Health endpoint at root and under base path.
 	for _, p := range []string{"/healthz", "/_ext/dag/healthz"} {
 		rec := httptest.NewRecorder()
