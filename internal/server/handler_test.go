@@ -185,16 +185,16 @@ func TestRepoStatus(t *testing.T) {
 		}
 		switch calls.Add(1) {
 		case 1:
-			w.Write([]byte(`{"topics":["dag-foo"]}`))
+			w.Write([]byte(`{"topics":["activity-network-diagram-extra"]}`))
 		case 2:
-			w.Write([]byte(`{"topics":["DAG"]}`))
+			w.Write([]byte(`{"topics":["ACTIVITY-NETWORK-DIAGRAM"]}`))
 		default:
 			w.WriteHeader(403)
 		}
 	}))
 	defer srv.Close()
 	svc := dag.NewService(gitea.NewClient(srv.URL, srv.URL, "token"), time.Minute)
-	h := NewHandler(config.Config{ManagedTopic: "dag"}, svc, fstest.MapFS{})
+	h := NewHandler(config.Config{ManagedTopic: "activity-network-diagram"}, svc, fstest.MapFS{})
 	for _, tc := range []struct {
 		query   string
 		status  int
@@ -216,7 +216,7 @@ func TestRepoStatus(t *testing.T) {
 				Enabled *bool
 				Topic   string
 			}
-			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Enabled == nil || *result.Enabled != tc.enabled || result.Topic != "dag" {
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Enabled == nil || *result.Enabled != tc.enabled || result.Topic != "activity-network-diagram" {
 				t.Fatal(w.Body.String())
 			}
 		}

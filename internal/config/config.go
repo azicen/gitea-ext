@@ -40,7 +40,7 @@ func Load() (Config, error) {
 
 	topic, set := os.LookupEnv("MANAGED_TOPIC")
 	if !set {
-		topic = "dag"
+		topic = "activity-network-diagram"
 	}
 	cfg.ManagedTopic = strings.ToLower(strings.TrimSpace(topic))
 	seconds, err := strconv.ParseUint(envOr("RECONCILE_INTERVAL_SECONDS", "300"), 10, 64)

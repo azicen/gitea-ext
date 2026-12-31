@@ -13,7 +13,7 @@ func TestManagedConfig(t *testing.T) {
 	t.Setenv("CACHE_TTL_SECONDS", "")
 	t.Setenv("RECONCILE_INTERVAL_SECONDS", "")
 	cfg, err := Load()
-	if err != nil || cfg.ManagedTopic != "dag" || cfg.ReconcileInterval != 5*time.Minute {
+	if err != nil || cfg.ManagedTopic != "activity-network-diagram" || cfg.ReconcileInterval != 5*time.Minute {
 		t.Fatal(err, "defaults")
 	}
 	t.Setenv("MANAGED_TOPIC", " Team ")

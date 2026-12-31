@@ -13,7 +13,7 @@
 ## 按仓库开启活动网络图
 
 1. 部署服务和嵌入脚本。若需自动维护标签，请配置能读取仓库并管理标签的 `GITEA_TOKEN`。
-2. 在 https://git.example.com/alice/demo 的仓库首页添加 Topic `dag` 并保存。脚本会在约 700 毫秒后重新检查，显示「活动网络图」入口。匹配忽略大小写，`dag-foo` 不匹配。
+2. 在 https://git.example.com/alice/demo 的仓库首页添加 Topic `activity-network-diagram` 并保存。脚本会在约 700 毫秒后重新检查，显示「活动网络图」入口。匹配忽略大小写，`activity-network-diagram-extra` 不匹配。
 3. 移除 Topic 并保存即可隐藏入口并停止维护，已有标签保留。Topic 控制页面嵌入和标签维护，不限制直接访问 DAG API。
 
 服务自动创建或修复两个独占标签，包括名称、颜色、描述、独占和归档状态。给工单选择 `status/doing`（进行中，`#0969da`）或 `status/blocked`（阻塞，`#cf222e`）。若两者同时存在，阻塞优先。没有独占状态标签时，先识别 `status:blocked`、`blocked` 或 Blocked / 阻塞列，再识别 `status:doing`、`doing` 或 In Progress / 进行中 / doing 列。全仓库视图使用主看板列。
@@ -65,7 +65,7 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 | `GITEA_TOKEN` | 空 | 可选静态 Token；为空时自动透传浏览器的 `Cookie`/`Authorization`（不缓存以防串权） |
 | `GITEA_CLI_PATH` | 空 | 可选本机已登录 `gt` CLI 路径（仅限本地免 Token 只读预览） |
 | `INJECT_CUSTOM_DIR` | 空 | 可选；设置后启动服务前自动执行一次 `inject` |
-| `MANAGED_TOPIC` | `dag` | 去除首尾空白并转小写。显式设为空时所有仓库启用，停止按 Topic 巡检 |
+| `MANAGED_TOPIC` | `activity-network-diagram` | 去除首尾空白并转小写。显式设为空时所有仓库启用，停止按 Topic 巡检 |
 | `RECONCILE_INTERVAL_SECONDS` | `300` | 非负整数。配置静态 Token 和非空 Topic 时启动即巡检，之后按此秒数重复。设为 0 关闭后台巡检，保留按需检查 |
 | `CACHE_TTL_SECONDS` | `30` | 仅在配置 `GITEA_TOKEN` 或 `GITEA_CLI_PATH` 时生效的内存缓存秒数 |
 | `WEBHOOK_SECRET` | 空 | 可选 Gitea Webhook HMAC-SHA256 签名密钥 |
@@ -75,5 +75,5 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 
 1. 将 `deploy/k8s-gitea-ext.yaml` 中的域名、命名空间和镜像按需替换后部署到集群（`HTTPRoute` 将 `git.example.com/_ext/dag` 转发到 `gitea-ext:8080`）。
 2. 在 Gitea StatefulSet 中添加 `initContainer`（见 `deploy/k8s-gitea-ext.yaml` 底部示例），通过 `gitea-ext inject --custom-dir /var/lib/gitea/custom` 自动幂等写入 `footer.tmpl` 与 `gitea-ext-embed.js`（也可手动挂载 `deploy/footer.tmpl` 与 `deploy/gitea-ext-embed.js`）。
-3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效；为仓库添加 `dag` Topic 后访问 `https://git.example.com/alice/demo/projects/1` 即可点击顶部「活动网络图」无缝切换至 `?view=dag`。
+3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效；为仓库添加 `activity-network-diagram` Topic 后访问 `https://git.example.com/alice/demo/projects/1` 即可点击顶部「活动网络图」无缝切换至 `?view=dag`。
 4. 如需实时刷新缓存，可在 Gitea 仓库中添加 Webhook 指向 `https://git.example.com/_ext/dag/api/v1/webhook`（勾选 Issues 事件）。
