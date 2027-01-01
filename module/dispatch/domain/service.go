@@ -8,9 +8,12 @@ import (
 	"time"
 )
 
-type Service struct{ repo Repository }
+type Service struct {
+	repo    Repository
+	quality Quality
+}
 
-func NewService(repo Repository) *Service { return &Service{repo} }
+func NewService(repo Repository) *Service { return &Service{repo: repo} }
 func normalize(v string) string           { return strings.ToLower(strings.TrimSpace(v)) }
 func validStatus(v string) bool {
 	return v == StatusQueued || v == StatusRunning || v == StatusSucceeded || v == StatusFailed || v == StatusBlocked
@@ -35,7 +38,7 @@ func (in *CreateInput) Validate() error {
 	if in.Status == "" {
 		in.Status = StatusRunning
 	}
-	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validStatus(in.Status) || in.DurationMs < 0 {
+	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validStatus(in.Status) || in.DurationMs < 0 || in.ReworkRound < 0 {
 		return ErrInvalid
 	}
 	return nil
@@ -55,7 +58,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, err
 	if in.Role == "" {
 		in.Role = "executor"
 	}
-	item := &DispatchRun{Effort: in.Effort, RunnerID: in.RunnerID, Branch: in.Branch, PRNumber: in.PRNumber, PRURL: in.PRURL, Stage: in.Stage, Tier: in.Tier, Role: in.Role, Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	item := &DispatchRun{ReworkRound: in.ReworkRound, PreferredAgent: in.PreferredAgent, ExcludeAgent: in.ExcludeAgent, ReviewVerdict: in.ReviewVerdict, MergeSHA: in.MergeSHA, Effort: in.Effort, RunnerID: in.RunnerID, Branch: in.Branch, PRNumber: in.PRNumber, PRURL: in.PRURL, Stage: in.Stage, Tier: in.Tier, Role: in.Role, Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
 	item.UpdatedAt = now
 	if item.StartedAt.IsZero() {
 		item.StartedAt = now
@@ -85,7 +88,7 @@ func (s *Service) Get(ctx context.Context, id int64) (*DispatchRun, error) {
 	return s.repo.Get(ctx, id)
 }
 func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*DispatchRun, error) {
-	if (in.Status != nil && !validStatus(*in.Status)) || (in.DurationMs != nil && *in.DurationMs < 0) {
+	if (in.ReworkRound != nil && *in.ReworkRound < 0) || (in.Status != nil && !validStatus(*in.Status)) || (in.DurationMs != nil && *in.DurationMs < 0) {
 		return nil, ErrInvalid
 	}
 	if in.Tier != nil {

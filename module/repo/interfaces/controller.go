@@ -128,13 +128,17 @@ func (c *Controller) write(w http.ResponseWriter, r *http.Request) {
 		fail(w, 405, "method not allowed")
 		return
 	}
-	var input *settings
+	input := &settings{AutoMerge: true}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
 	if dec.Decode(&input) != nil || input == nil || dec.Decode(new(any)) != io.EOF {
 		fail(w, 400, "invalid JSON")
 		return
 	}
 	item, res, e := c.s.SaveConfig(r.Context(), input.config(o, n), auth(r))
+	if e == domain.ErrInvalidPolicy {
+		fail(w, 400, e.Error())
+		return
+	}
 	if item.FullName == "" {
 		fail(w, 500, "配置保存失败")
 		return

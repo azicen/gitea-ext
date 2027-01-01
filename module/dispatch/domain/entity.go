@@ -17,14 +17,19 @@ const (
 )
 
 type UpdateInput struct {
-	Tier      *string `json:"tier"`
-	Effort    *string `json:"effort"`
-	RunnerID  *string `json:"runner_id"`
-	Branch    *string `json:"branch"`
-	PRNumber  *int64  `json:"pr_number"`
-	PRURL     *string `json:"pr_url"`
-	Stage     *string `json:"stage"`
-	ModelName *string `json:"model_name"`
+	ReworkRound    *int    `json:"rework_round"`
+	PreferredAgent *string `json:"preferred_agent"`
+	ExcludeAgent   *string `json:"exclude_agent"`
+	ReviewVerdict  *string `json:"review_verdict"`
+	MergeSHA       *string `json:"merge_sha"`
+	Tier           *string `json:"tier"`
+	Effort         *string `json:"effort"`
+	RunnerID       *string `json:"runner_id"`
+	Branch         *string `json:"branch"`
+	PRNumber       *int64  `json:"pr_number"`
+	PRURL          *string `json:"pr_url"`
+	Stage          *string `json:"stage"`
+	ModelName      *string `json:"model_name"`
 
 	Status     *string    `json:"status"`
 	OutputMD   *string    `json:"output_md"`
@@ -33,6 +38,11 @@ type UpdateInput struct {
 }
 
 type DispatchRun struct {
+	ReworkRound    int        `json:"rework_round"`
+	PreferredAgent string     `json:"preferred_agent"`
+	ExcludeAgent   string     `json:"exclude_agent"`
+	ReviewVerdict  string     `json:"review_verdict"`
+	MergeSHA       string     `json:"merge_sha"`
 	LeaseExpiresAt *time.Time `json:"lease_expires_at"`
 	Effort         string     `json:"effort"`
 	RunnerID       string     `json:"runner_id"`
@@ -61,14 +71,19 @@ type DispatchRun struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 type CreateInput struct {
-	Effort   string `json:"effort"`
-	RunnerID string `json:"runner_id"`
-	Branch   string `json:"branch"`
-	PRNumber int64  `json:"pr_number"`
-	PRURL    string `json:"pr_url"`
-	Stage    string `json:"stage"`
-	Tier     string `json:"tier"`
-	Role     string `json:"role"`
+	ReworkRound    int    `json:"rework_round"`
+	PreferredAgent string `json:"preferred_agent"`
+	ExcludeAgent   string `json:"exclude_agent"`
+	ReviewVerdict  string `json:"review_verdict"`
+	MergeSHA       string `json:"merge_sha"`
+	Effort         string `json:"effort"`
+	RunnerID       string `json:"runner_id"`
+	Branch         string `json:"branch"`
+	PRNumber       int64  `json:"pr_number"`
+	PRURL          string `json:"pr_url"`
+	Stage          string `json:"stage"`
+	Tier           string `json:"tier"`
+	Role           string `json:"role"`
 
 	Owner        string     `json:"owner"`
 	Repo         string     `json:"repo"`

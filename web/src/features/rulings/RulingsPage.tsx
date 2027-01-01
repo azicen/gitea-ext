@@ -6,6 +6,8 @@ const categories={needs_user:"需用户决定",auto_ruled:"自行裁决",adopted
 function Summary({row:r}:{row:Ruling}) {
   return <><span className="chip">{r.code || "R"+r.seq}</span> <strong>{r.title}</strong>
     <div><span className="chip">{categories[r.category]}</span>
+      {r.override_tier && <span className="chip">改判难度：{r.override_tier}</span>}
+      {r.override_agent && <span className="chip">指定智能体：{r.override_agent}</span>}
       <span className={"chip "+r.status}>{r.status==="pending"?"待拍板":"已解决"}</span>
       <Issues numbers={r.issue_numbers}/></div></>;
 }

@@ -6,6 +6,7 @@ import (
 )
 
 type Repository interface {
+	Transaction(context.Context, func(Repository) error) error
 	RegisterRunner(context.Context, string, []RunnerCapability) error
 	HeartbeatRunner(context.Context, string) error
 	ListRunners(context.Context) ([]AgentRunner, error)

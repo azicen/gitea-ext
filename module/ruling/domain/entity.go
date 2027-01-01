@@ -25,8 +25,10 @@ type Amendment struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 type DecideInput struct {
-	DecisionMD string `json:"decision_md"`
-	Category   string `json:"category"`
+	OverrideTier  string `json:"override_tier"`
+	OverrideAgent string `json:"override_agent"`
+	DecisionMD    string `json:"decision_md"`
+	Category      string `json:"category"`
 }
 type AmendmentInput struct {
 	Author string `json:"author"`
@@ -34,6 +36,8 @@ type AmendmentInput struct {
 }
 
 type Ruling struct {
+	OverrideTier   string      `json:"override_tier"`
+	OverrideAgent  string      `json:"override_agent"`
 	ID             int64       `json:"id"`
 	Owner          string      `json:"owner"`
 	Repo           string      `json:"repo"`
@@ -52,13 +56,15 @@ type Ruling struct {
 	ResolvedAt     *time.Time  `json:"resolved_at"`
 }
 type CreateInput struct {
-	Owner        string  `json:"owner"`
-	Repo         string  `json:"repo"`
-	Title        string  `json:"title"`
-	Category     string  `json:"category"`
-	Arbiter      string  `json:"arbiter"`
-	BodyMD       string  `json:"body_md"`
-	IssueNumbers []int64 `json:"issue_numbers" gorm:"-"`
+	OverrideTier  string  `json:"override_tier"`
+	OverrideAgent string  `json:"override_agent"`
+	Owner         string  `json:"owner"`
+	Repo          string  `json:"repo"`
+	Title         string  `json:"title"`
+	Category      string  `json:"category"`
+	Arbiter       string  `json:"arbiter"`
+	BodyMD        string  `json:"body_md"`
+	IssueNumbers  []int64 `json:"issue_numbers" gorm:"-"`
 }
 type ListFilter struct {
 	Owner       string `json:"owner"`

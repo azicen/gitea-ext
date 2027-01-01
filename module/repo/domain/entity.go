@@ -6,6 +6,9 @@ import (
 )
 
 type RepoConfig struct {
+	AutoMerge        bool      `json:"auto_merge"`
+	MaxReworkRounds  int       `json:"max_rework_rounds"`
+	MergeStyle       string    `json:"merge_style"`
 	Owner            string    `json:"owner"`
 	Repo             string    `json:"repo"`
 	Enabled          bool      `json:"enabled"`

@@ -87,6 +87,43 @@ flowchart TD
 - 裁决者严格只读，不可修改代码或推送分支；裁决原文 `body_md` 只读不可回改，补充说明仅追加 `ruling_amendments`。
 - **熔断防踢皮球**：同一工单连续触发裁决超过阈值（如 2 次）仍未闭环，强制升级为 `待我拍板` 并挂 `阻塞`。
 
+### 2.4 PR 质检、自动返工与全自动合并闭环
+
+面向长耗时大型项目，系统采用 **「默认全自动推进，仅异常卡死时才升级人工」** 的原则，不按任务难度拦截人工确认，而是通过 **CI + 异构审查者 + 自动返工 + 单提交可回滚** 保障无人值守持续推进：
+
+```mermaid
+flowchart TD
+    PR["PR 已创建（pr_open）"] --> CI{"Gitea Actions CI 是否通过？"}
+    CI -->|"失败"| ReworkCheck{"返工轮数 < 仓库上限（默认 3）？"}
+    CI -->|"通过"| Review["派发异构 reviewer（只读，避开原 executor）"]
+
+    Review --> ReviewRes{"审查结论"}
+    ReviewRes -->|"REQUEST_CHANGES"| ReworkCheck
+    ReviewRes -->|"APPROVE"| AutoMerge{"仓库启用自动合并？"}
+
+    AutoMerge -->|"是（默认）"| MergeQueue["串行合并队列：Squash Merge（1 任务 = 1 Commit）"]
+    AutoMerge -->|"否"| WaitMerge["保留待人工合并"]
+
+    MergeQueue -->|"合并成功"| Closed["Closes #N 自动关单 -> Webhook 翻 已完成 & 解锁下游"]
+    MergeQueue -->|"合并冲突（409 / mergeable=false）"| RebaseCheck{"返工轮数 < 上限？"}
+
+    ReworkCheck -->|"是"| Rework["同 PR 分支自动返工（注入 CI 日志 / Review 意见）"] --> PR
+    ReworkCheck -->|"否"| Arbiter["升级裁决者（arbiter）"]
+
+    RebaseCheck -->|"是"| Rebase["同 PR 分支自动 rebase origin/main 解冲突"] --> PR
+    RebaseCheck -->|"否"| Arbiter
+
+    Arbiter -->|"升档改判难度（tier/*）或精确点名智能体"| ReDispatch["清零返工计数 -> 重新派发"]
+    Arbiter -->|"无法裁决"| HumanBlock["标 阻塞 + 写裁决中心（待我拍板）"]
+```
+
+关键机制：
+- **异构审查（`reviewer`）**：CI 绿后，控制面自动选择拥有 `reviewer` 角色且尽量避开原 `executor` 的空闲智能体；Runner 以只读模式拉取 PR diff 与关联 Issue 验收要点，产出结构化结论并直接写入 Gitea PR Review（`APPROVE` / `REQUEST_CHANGES`）。
+- **仓库级策略（`repo_settings`）**：支持按仓库配置 `auto_merge`（默认开启）、`max_rework_rounds`（默认 `3` 轮）、`merge_style`（默认 `squash`）。
+- **串行合并 + 自动解冲突**：同一仓库一次只 Squash Merge 一个 PR；若遇合并冲突，Runner 自动在原 PR 分支 `git fetch origin main && git rebase origin/main`（无冲突直接 `--force-with-lease` 推送重跑 CI；有冲突交由智能体解决并跑测试后推送）。
+- **裁决者动态调档 / 点名重派**：返工超限转交 `arbiter` 后，裁决结论可携带结构化动作——**改判任务难度（`tier/simple -> tier/medium -> tier/hard`）** 触发按难度路由换高配池，或**精确指定执行智能体（`preferred_agent`）** 接手重做；只有裁决者仍无法拍板时才挂 `status/blocked` 等待人类处理。
+- **事后可回滚底气**：强制 `1 Issue = 1 Squash Commit` 进主干，并在派发档案中记录执行者、CI 状态、审查者、返工轮数与合并 Commit SHA，事后发现偏差可精准 `git revert` 单个提交。
+
 ---
 
 ## 3. 身份、角色与能力模型

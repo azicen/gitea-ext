@@ -137,12 +137,12 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 		q := tx.Raw(`SELECT d.id,s.name,s.default_model,s.default_effort,
  (s.enabled=1 AND (SELECT count(*) FROM dispatch_runs WHERE status='running' AND agent_name=s.name)<s.max_concurrency) available
  FROM json_each(?) a JOIN agent_slots s ON s.name=a.value
- JOIN dispatch_runs d ON d.status='queued' AND (d.agent_name='' OR d.agent_name=s.name)
+ JOIN dispatch_runs d ON d.status='queued' AND (d.preferred_agent=s.name OR (d.preferred_agent='' AND (d.agent_name='' OR d.agent_name=s.name)))
  WHERE EXISTS (SELECT 1 FROM json_each(s.roles_json) role WHERE role.value=d.role)
- AND (d.agent_name<>'' OR EXISTS (
+ AND (d.preferred_agent<>'' OR d.agent_name<>'' OR EXISTS (
    SELECT 1 FROM json_each(s.tiers_json) tier WHERE tier.value=COALESCE(NULLIF(d.tier,''),'medium')
  ))
- ORDER BY available DESC,d.created_at,d.id,s.priority DESC,s.name ASC LIMIT 1`, jsonText(in.Agents)).Scan(&pick)
+ ORDER BY available DESC,d.created_at,d.id,(s.name=d.exclude_agent),s.priority DESC,s.name ASC LIMIT 1`, jsonText(in.Agents)).Scan(&pick)
 		if q.Error != nil || q.RowsAffected == 0 {
 			return q.Error
 		}
@@ -152,7 +152,7 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 		}
 		if err := affected(tx.Exec(`UPDATE dispatch_runs SET status='running',runner_id=?,agent_name=?,
  model_name=COALESCE(NULLIF(model_name,''),?),effort=COALESCE(NULLIF(effort,''),?),
- stage='coding',started_at=?,updated_at=?,finished_at=NULL,lease_expires_at=? WHERE id=? AND status='queued'`,
+ stage=CASE WHEN stage IN ('reworking','rebasing','escalated','reviewing') THEN stage ELSE 'coding' END,started_at=?,updated_at=?,finished_at=NULL,lease_expires_at=? WHERE id=? AND status='queued'`,
 			in.RunnerID, pick.Name, pick.DefaultModel, pick.DefaultEffort, now, now, expiry(now, in.LeaseSeconds), pick.ID)); err != nil {
 			return err
 		}

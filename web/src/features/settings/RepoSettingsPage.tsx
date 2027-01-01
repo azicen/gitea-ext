@@ -34,6 +34,22 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
       {switches.map(([key,label])=><label className="line" key={key}>{label}
         <input type="checkbox" role="switch" disabled={busy} checked={data.config[key]}
           onChange={e=>change({...data.config,[key]:e.target.checked})}/></label>)}
+      <label className="line">启用自动合并（CI 与审查通过后）
+        <input type="checkbox" role="switch" disabled={busy} checked={data.config.auto_merge}
+          onChange={e=>change({...data.config,auto_merge:e.target.checked})}/></label>
+      <label className="line">最大自动返工轮数
+        <input type="number" min={1} max={10} required disabled={busy} key={version}
+          defaultValue={data.config.max_rework_rounds} onBlur={e=>{
+            const input=e.currentTarget;
+            if(!input.validity.valid) input.value=String(data.config.max_rework_rounds);
+            else if(input.valueAsNumber!==data.config.max_rework_rounds) change({...data.config,max_rework_rounds:input.valueAsNumber});
+          }}/></label>
+      <label className="line">合并方式
+        <select disabled={busy} value={data.config.merge_style}
+          onChange={e=>change({...data.config,merge_style:e.target.value as Settings["merge_style"]})}>
+          <option value="squash">Squash 合并（1 任务 1 提交）</option>
+          <option value="merge">普通合并</option><option value="rebase">Rebase 合并</option>
+        </select></label>
       <button disabled={busy || !data.enabled || !data.config.enable_label_guard} onClick={()=>change()}>立即修复标签</button>
     </>}
     <p role="status">{message}</p>{!!error && <Failure error={error}/>}

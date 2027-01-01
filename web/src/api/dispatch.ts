@@ -3,13 +3,15 @@ import {apiRequest,list,write,type Repository} from "./client";
 export type DispatchStatus = "queued" | "running" | "succeeded" | "failed" | "blocked";
 export type DispatchRun = Repository & {
   id:number; run_key:string; title:string; agent_name:string; model_name:string;
+  rework_round:number; preferred_agent:string; exclude_agent:string;
+  review_verdict:""|"approved"|"changes_requested"; merge_sha:string;
   tier?:string; role:string; effort:string; runner_id:string; branch:string; pr_number:number; pr_url:string; stage:string; lease_expires_at:string|null;
   status:DispatchStatus; prompt_md:string; output_md:string; duration_ms:number;
   issue_numbers:number[]; started_at:string; finished_at:string|null;
   created_at:string; updated_at:string;
 };
 type Create = Repository & {title:string} & Partial<Omit<DispatchRun,"id"|"created_at"|"updated_at">>;
-type Patch = Partial<Pick<DispatchRun,"status"|"output_md"|"duration_ms"|"finished_at"|"model_name"|"effort"|"runner_id"|"branch"|"pr_number"|"pr_url"|"stage">>;
+type Patch = Partial<Pick<DispatchRun,"status"|"output_md"|"duration_ms"|"finished_at"|"model_name"|"effort"|"runner_id"|"branch"|"pr_number"|"pr_url"|"stage"|"rework_round"|"preferred_agent"|"exclude_agent"|"review_verdict"|"merge_sha">>;
 const path="api/v1/dispatches";
 export const listDispatches=(filters:Repository & {issue?:number;agent?:string;status?:DispatchStatus})=>
   list<DispatchRun>(path,filters);

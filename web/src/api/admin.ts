@@ -6,6 +6,9 @@ export type Settings = {
   enable_rulings: boolean;
   enable_dispatches: boolean;
   enable_label_guard: boolean;
+  auto_merge: boolean;
+  max_rework_rounds: number;
+  merge_style: "squash" | "merge" | "rebase";
 };
 export type Repo = {
   owner: string;
@@ -34,7 +37,8 @@ export const saveRepoConfig = (owner: string, repo: string, config: Settings) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({enabled:config.enabled, enable_dag:config.enable_dag,
       enable_rulings:config.enable_rulings, enable_dispatches:config.enable_dispatches,
-      enable_label_guard:config.enable_label_guard}),
+      enable_label_guard:config.enable_label_guard, auto_merge:config.auto_merge,
+      max_rework_rounds:config.max_rework_rounds, merge_style:config.merge_style}),
   });
 export const reconcileRepoLabels = (owner: string, repo: string) =>
   request<Result>(path(owner, repo) + "/reconcile", { method: "POST" });

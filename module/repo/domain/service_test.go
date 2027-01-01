@@ -229,7 +229,7 @@ func TestDatabaseSwitches(t *testing.T) {
 		}
 		return st
 	}
-	if st := status(); st.Enabled || st.Config != (RepoConfig{Owner: "alice", Repo: "demo"}) {
+	if st := status(); st.Enabled || st.Config != (RepoConfig{Owner: st.Owner, Repo: st.Repo, AutoMerge: true, MaxReworkRounds: 3, MergeStyle: "squash"}) {
 		t.Fatal(st)
 	}
 	list := func(enabled bool) {
@@ -261,5 +261,23 @@ func TestDatabaseSwitches(t *testing.T) {
 	created, _, _, e := s.ReconcileAllManagedRepos(ctx)
 	if e != nil || created != 8 || g.reads != 2 {
 		t.Fatal(created, g.reads, e)
+	}
+}
+
+func TestMergePolicy(t *testing.T) {
+	cfg := RepoConfig{}
+	if cfg.ValidatePolicy() != nil || cfg.MaxReworkRounds != 3 || cfg.MergeStyle != "squash" {
+		t.Fatal(cfg)
+	}
+	for _, v := range []RepoConfig{{MaxReworkRounds: -1}, {MaxReworkRounds: 11}, {MergeStyle: "other"}} {
+		if v.ValidatePolicy() == nil {
+			t.Fatal(v)
+		}
+	}
+	for _, style := range []string{"merge", "rebase", "squash"} {
+		cfg := RepoConfig{MergeStyle: style, MaxReworkRounds: 10}
+		if err := cfg.ValidatePolicy(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

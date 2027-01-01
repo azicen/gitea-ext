@@ -535,12 +535,16 @@ type RepoInfo struct {
 	CloneURL      string `json:"clone_url"`
 }
 type PullRequest struct {
-	ID      int64
-	Number  int64
-	Title   string
-	HTMLURL string `json:"html_url"`
-	State   string
-	Head    struct{ Ref string }
+	ID                        int64
+	Number                    int64
+	Title                     string
+	HTMLURL                   string `json:"html_url"`
+	State                     string
+	Head                      struct{ Ref, SHA string }
+	Base                      struct{ Ref string }
+	Merged, Mergeable         bool
+	HeadRef, HeadSHA, BaseRef string
+	MergeCommitSHA            string `json:"merge_commit_sha"`
 }
 type CreatePullRequestOption struct {
 	Title string `json:"title"`
@@ -616,4 +620,60 @@ func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error
 	}
 	sort.SliceStable(users, func(i, j int) bool { return users[i].Username < users[j].Username })
 	return users, nil
+}
+
+func (c *Client) GetPullRequest(ctx context.Context, owner, repo string, n int64) (PullRequest, error) {
+	var p PullRequest
+	err := c.getJSON(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(owner, repo), n), AuthHeaders{}, &p)
+	p.HeadRef, p.HeadSHA, p.BaseRef = p.Head.Ref, p.Head.SHA, p.Base.Ref
+	return p, err
+}
+
+type CombinedCommitStatus struct {
+	State      string
+	TotalCount int `json:"total_count"`
+	Statuses   []struct{ Context, State, Description string }
+}
+
+func (c *Client) GetCombinedCommitStatus(ctx context.Context, owner, repo, ref string) (CombinedCommitStatus, error) {
+	var v CombinedCommitStatus
+	err := c.getJSON(ctx, repoPath(owner, repo)+"/commits/"+url.PathEscape(ref)+"/status", AuthHeaders{}, &v)
+	return v, err
+}
+
+func (c *Client) CreatePullRequestReview(ctx context.Context, owner, repo string, n int64, event, body string) error {
+	b, err := json.Marshal(map[string]string{"event": event, "body": body})
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/pulls/%d/reviews", repoPath(owner, repo), n), AuthHeaders{}, bytes.NewReader(b), nil)
+}
+
+func (c *Client) MergePullRequest(ctx context.Context, owner, repo string, n int64, style, title string) (merged, conflict bool, sha string, err error) {
+	b, err := json.Marshal(map[string]any{"Do": style, "merge_title_field": title, "delete_branch_after_merge": true})
+	if err != nil {
+		return false, false, "", err
+	}
+	var result struct {
+		SHA            string
+		MergeCommitSHA string `json:"merge_commit_sha"`
+	}
+	err = c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/pulls/%d/merge", repoPath(owner, repo), n), AuthHeaders{}, bytes.NewReader(b), &result)
+	if IsStatus(err, 405) || IsStatus(err, 409) {
+		return false, true, "", nil
+	}
+	if err != nil {
+		return false, false, "", err
+	}
+	sha = result.MergeCommitSHA
+	if sha == "" {
+		sha = result.SHA
+	}
+	// Gitea can return 204. A failed SHA lookup must not retry a completed merge.
+	if sha == "" {
+		if p, e := c.GetPullRequest(ctx, owner, repo, n); e == nil {
+			sha = p.MergeCommitSHA
+		}
+	}
+	return true, false, sha, nil
 }

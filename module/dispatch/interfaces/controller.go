@@ -32,6 +32,8 @@ func (c *Controller) Register(h *server.Handler) {
 	mux.HandleFunc("POST "+path, c.create)
 	mux.HandleFunc("GET "+path+"/{id}", c.item)
 	mux.HandleFunc("PATCH "+path+"/{id}", c.item)
+	mux.HandleFunc("POST "+path+"/{id}/ci", c.runner(report(c.s.ReportCI)))
+	mux.HandleFunc("POST "+path+"/{id}/review", c.runner(report(c.s.ReportReview)))
 	mux.HandleFunc("POST "+path+"/claim", c.runner(c.claim))
 	mux.HandleFunc("POST "+path+"/{id}/heartbeat", c.runner(c.dispatchHeartbeat))
 	mux.HandleFunc("POST /api/v1/runners/register", c.runner(c.registerRunner))
@@ -287,4 +289,20 @@ func (c *Controller) users(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	server.WriteJSON(w, 200, map[string]any{"items": items})
+}
+
+func report[T any](fn func(context.Context, int64, T) (*domain.DispatchRun, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			fail(w, 400, domain.ErrInvalid)
+			return
+		}
+		var in T
+		if !decode(w, r, &in) {
+			return
+		}
+		v, err := fn(r.Context(), id, in)
+		respond(w, 200, v, err)
+	}
 }

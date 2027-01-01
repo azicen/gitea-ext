@@ -26,7 +26,7 @@ func (in *CreateInput) Validate() error {
 	if in.Category == "" {
 		in.Category = CategoryAutoRuled
 	}
-	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validCategory(in.Category) {
+	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validOverride(in.OverrideTier) || !validCategory(in.Category) {
 		return ErrInvalid
 	}
 	return nil
@@ -43,7 +43,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Ruling, error) {
 	}
 	slices.Sort(issues)
 	now := time.Now().UTC()
-	item := &Ruling{Owner: in.Owner, Repo: in.Repo, Title: in.Title, Category: in.Category, Arbiter: in.Arbiter, BodyMD: in.BodyMD, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	item := &Ruling{OverrideTier: in.OverrideTier, OverrideAgent: in.OverrideAgent, Owner: in.Owner, Repo: in.Repo, Title: in.Title, Category: in.Category, Arbiter: in.Arbiter, BodyMD: in.BodyMD, IssueNumbers: slices.Compact(issues), CreatedAt: now}
 	item.Amendments = []Amendment{}
 	if item.Category == CategoryNeedsUser {
 		item.Status = StatusPending
@@ -87,7 +87,7 @@ func (s *Service) Decide(ctx context.Context, id int64, in DecideInput) (*Ruling
 	if in.Category == "" {
 		in.Category = CategoryAdopted
 	}
-	if !validCategory(in.Category) || strings.TrimSpace(in.DecisionMD) == "" {
+	if !validOverride(in.OverrideTier) || !validCategory(in.Category) || strings.TrimSpace(in.DecisionMD) == "" {
 		return nil, ErrInvalid
 	}
 	if _, err := s.Get(ctx, id); err != nil {
@@ -102,3 +102,5 @@ func (s *Service) Decide(ctx context.Context, id int64, in DecideInput) (*Ruling
 	}
 	return item, err
 }
+
+func validOverride(v string) bool { return v == "" || v == "simple" || v == "medium" || v == "hard" }

@@ -3,7 +3,7 @@ import { ApiError, base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, t
 import "./admin.css";
 
 export const switches = [["enabled", "总开关"], ["enable_dag", "活动网络图"], ["enable_rulings", "裁决中心"], ["enable_dispatches", "派发档案"], ["enable_label_guard", "标签守护"]] as const;
-const defaults = { enabled: true, enable_dag: true, enable_label_guard: true, enable_dispatches: false, enable_rulings: false };
+const defaults: Settings = { auto_merge:true, max_rework_rounds:3, merge_style:"squash", enabled: true, enable_dag: true, enable_label_guard: true, enable_dispatches: false, enable_rulings: false };
 
 export function AdminPage() {
   const [items, setItems] = useState<Repo[]>([]);

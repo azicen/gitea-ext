@@ -40,9 +40,9 @@ func TestLifecycle(t *testing.T) {
 			t.Fatal(r)
 		}
 	})
-	d := domain.DecideInput{DecisionMD: "yes"}
+	d := domain.DecideInput{DecisionMD: "yes", OverrideTier: "hard", OverrideAgent: "a"}
 	v, err = s.Decide(ctx, v.ID, d)
-	if err != nil || v.UserDecisionMD != "yes" || v.Category != "adopted" || v.ResolvedAt == nil || v.Status != "resolved" || v.BodyMD != "original" {
+	if err != nil || v.OverrideTier != "hard" || v.OverrideAgent != "a" || v.UserDecisionMD != "yes" || v.Category != "adopted" || v.ResolvedAt == nil || v.Status != "resolved" || v.BodyMD != "original" {
 		t.Fatal(v, err)
 	}
 	if _, err = s.Decide(ctx, v.ID, d); err != domain.ErrConflict {

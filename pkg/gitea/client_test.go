@@ -131,3 +131,55 @@ func TestListUsers(t *testing.T) {
 		t.Fatal(u, err)
 	}
 }
+
+func TestPullRequestQuality(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if r.Method == "POST" && json.NewDecoder(r.Body).Decode(&body) != nil {
+			t.Error("invalid JSON")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/repos/a/b/pulls/1":
+			w.Write([]byte(`{"number":1,"state":"open","title":"task","mergeable":true,"head":{"ref":"topic","sha":"abc"},"base":{"ref":"main"},"html_url":"link","merge_commit_sha":"def"}`))
+		case "GET /api/v1/repos/a/b/commits/abc/status":
+			w.Write([]byte(`{"state":"success","total_count":1,"statuses":[{"context":"ci"}]}`))
+		case "POST /api/v1/repos/a/b/pulls/1/reviews":
+			if len(body) != 2 || body["event"] != "APPROVED" || body["body"] != "ok" {
+				t.Error(body)
+			}
+		case "POST /api/v1/repos/a/b/pulls/1/merge":
+			if len(body) != 3 || body["Do"] != "squash" || body["merge_title_field"] != "task" || body["delete_branch_after_merge"] != true {
+				t.Error(body)
+			}
+			w.WriteHeader(204)
+		case "POST /api/v1/repos/a/b/pulls/2/merge":
+			w.WriteHeader(405)
+		case "POST /api/v1/repos/a/b/pulls/3/merge":
+			w.WriteHeader(409)
+		case "POST /api/v1/repos/a/b/pulls/4/merge":
+			w.WriteHeader(500)
+		default:
+			t.Error(r.Method, r.URL)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "", "token")
+	ctx := t.Context()
+	p, e := c.GetPullRequest(ctx, "a", "b", 1)
+	if e != nil || p.Number != 1 || p.HeadSHA != "abc" || p.HeadRef != "topic" || p.BaseRef != "main" || !p.Mergeable || p.HTMLURL != "link" {
+		t.Fatal(p, e)
+	}
+	status, e := c.GetCombinedCommitStatus(ctx, "a", "b", "abc")
+	if e != nil || status.State != "success" || status.TotalCount != 1 || len(status.Statuses) != 1 {
+		t.Fatal(status, e)
+	}
+	if e = c.CreatePullRequestReview(ctx, "a", "b", 1, "APPROVED", "ok"); e != nil {
+		t.Fatal(e)
+	}
+	for n := int64(1); n <= 4; n++ {
+		merged, conflict, sha, e := c.MergePullRequest(ctx, "a", "b", n, "squash", "task")
+		if merged != (n == 1) || conflict != (n == 2 || n == 3) || (e != nil) != (n == 4) || (n == 1 && sha != "def") || (n != 1 && sha != "") {
+			t.Fatal(n, merged, conflict, sha, e)
+		}
+	}
+}

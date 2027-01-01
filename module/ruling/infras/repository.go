@@ -14,10 +14,10 @@ func NewRepository(db *gorm.DB) *Repository { return &Repository{db} }
 func (r *Repository) Create(ctx context.Context, v *domain.Ruling) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Allocate the sequence in the first write, without a separate read snapshot.
-		err := tx.Raw(`INSERT INTO rulings(owner,repo,seq,code,title,category,status,arbiter,body_md,created_at,resolved_at)
-SELECT ?,?,n,'R'||n,?,?,?,?,?,?,? FROM
+		err := tx.Raw(`INSERT INTO rulings(owner,repo,seq,code,title,category,status,arbiter,body_md,created_at,resolved_at,override_tier,override_agent)
+SELECT ?,?,n,'R'||n,?,?,?,?,?,?,?,?,? FROM
 (SELECT COALESCE(MAX(seq),0)+1 AS n FROM rulings WHERE owner=? AND repo=?)
-RETURNING id,seq,code`, v.Owner, v.Repo, v.Title, v.Category, v.Status, v.Arbiter, v.BodyMD, v.CreatedAt, v.ResolvedAt, v.Owner, v.Repo).Row().Scan(&v.ID, &v.Seq, &v.Code)
+RETURNING id,seq,code`, v.Owner, v.Repo, v.Title, v.Category, v.Status, v.Arbiter, v.BodyMD, v.CreatedAt, v.ResolvedAt, v.OverrideTier, v.OverrideAgent, v.Owner, v.Repo).Row().Scan(&v.ID, &v.Seq, &v.Code)
 		if err != nil {
 			return err
 		}
@@ -102,7 +102,7 @@ func (r *Repository) AddAmendment(ctx context.Context, a *domain.Amendment) erro
 	return r.db.WithContext(ctx).Create((*amendment)(a)).Error
 }
 func (r *Repository) Decide(ctx context.Context, id int64, in domain.DecideInput, now time.Time) error {
-	result := r.db.WithContext(ctx).Model(&record{}).Where("id=? AND status=?", id, domain.StatusPending).Updates(map[string]any{"status": domain.StatusResolved, "category": in.Category, "user_decision_md": in.DecisionMD, "resolved_at": now})
+	result := r.db.WithContext(ctx).Model(&record{}).Where("id=? AND status=?", id, domain.StatusPending).Updates(map[string]any{"status": domain.StatusResolved, "category": in.Category, "user_decision_md": in.DecisionMD, "resolved_at": now, "override_tier": in.OverrideTier, "override_agent": in.OverrideAgent})
 	if result.Error != nil {
 		return result.Error
 	}

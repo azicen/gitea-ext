@@ -139,7 +139,7 @@ func (s *Service) GetRepoStatus(ctx context.Context, owner, repo string) (RepoSt
 		return RepoStatus{}, err
 	}
 	if !ok {
-		cfg = &RepoConfig{Owner: owner, Repo: repo}
+		cfg = &RepoConfig{AutoMerge: true, MaxReworkRounds: 3, MergeStyle: "squash", Owner: owner, Repo: repo}
 	}
 	return status(owner, repo, *cfg), nil
 }
@@ -328,7 +328,7 @@ func (s *Service) ListManagedRepos(ctx context.Context, a gitea.AuthHeaders) ([]
 			continue
 		}
 		seen[k] = true
-		items = append(items, item(status(r.Owner, r.Name, RepoConfig{Owner: r.Owner, Repo: r.Name})))
+		items = append(items, item(status(r.Owner, r.Name, RepoConfig{AutoMerge: true, MaxReworkRounds: 3, MergeStyle: "squash", Owner: r.Owner, Repo: r.Name})))
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].FullName < items[j].FullName })
 	return items, nil
@@ -341,6 +341,9 @@ func (s *Service) SaveConfig(ctx context.Context, c RepoConfig, a gitea.AuthHead
 			return ManagedRepoItem{}, ReconcileResult{}, errors.New("invalid repository")
 		}
 	}
+	if err := c.ValidatePolicy(); err != nil {
+		return ManagedRepoItem{}, ReconcileResult{}, err
+	}
 	saved, e := s.repo.Upsert(ctx, c)
 	if e != nil {
 		return ManagedRepoItem{}, ReconcileResult{}, e
@@ -352,4 +355,19 @@ func (s *Service) SaveConfig(ctx context.Context, c RepoConfig, a gitea.AuthHead
 	}
 	// A populated item indicates a committed save even when reconciliation failed.
 	return item(status(saved.Owner, saved.Repo, saved)), res, e
+}
+
+var ErrInvalidPolicy = errors.New("invalid merge policy")
+
+func (c *RepoConfig) ValidatePolicy() error {
+	if c.MaxReworkRounds == 0 {
+		c.MaxReworkRounds = 3
+	}
+	if c.MergeStyle == "" {
+		c.MergeStyle = "squash"
+	}
+	if c.MaxReworkRounds < 1 || c.MaxReworkRounds > 10 || (c.MergeStyle != "squash" && c.MergeStyle != "merge" && c.MergeStyle != "rebase") {
+		return ErrInvalidPolicy
+	}
+	return nil
 }

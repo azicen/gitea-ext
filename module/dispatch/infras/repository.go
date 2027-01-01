@@ -92,6 +92,21 @@ func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput
 	if in.RunnerID != nil {
 		values["runner_id"] = *in.RunnerID
 	}
+	if in.ReworkRound != nil {
+		values["rework_round"] = *in.ReworkRound
+	}
+	if in.PreferredAgent != nil {
+		values["preferred_agent"] = *in.PreferredAgent
+	}
+	if in.ExcludeAgent != nil {
+		values["exclude_agent"] = *in.ExcludeAgent
+	}
+	if in.ReviewVerdict != nil {
+		values["review_verdict"] = *in.ReviewVerdict
+	}
+	if in.MergeSHA != nil {
+		values["merge_sha"] = *in.MergeSHA
+	}
 	if in.Branch != nil {
 		values["branch"] = *in.Branch
 	}
@@ -131,4 +146,8 @@ func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput
 	}
 	values["updated_at"] = now
 	return r.db.WithContext(ctx).Model(&record{}).Where("id=?", id).Updates(values).Error
+}
+
+func (r *Repository) Transaction(ctx context.Context, fn func(domain.Repository) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(NewRepository(tx)) })
 }

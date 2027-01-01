@@ -1,6 +1,18 @@
 import {useState} from "react";
-import {listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchStatus} from "../../api/dispatch";
+import {listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
 import {Action,Fields,Run,numbers,useLoad,type PageProps} from "../shared";
+
+const roles:Record<string,string>={executor:"执行者",reviewer:"审查者",arbiter:"裁决者",planner:"规划者"};
+function Quality({run:r}:{run:DispatchRun}) {
+  const link=/^https?:\/\//i.test(r.pr_url) ? r.pr_url : `/${r.owner}/${r.repo}/pulls/${r.pr_number}`;
+  return <div>
+    <span className="chip">{roles[r.role] ?? r.role}</span>
+    {r.pr_number>0 && <a href={link}>#{r.pr_number}</a>}
+    {r.review_verdict && <span className="chip">审查结论：{r.review_verdict==="approved"?"已批准":"需修改"}</span>}
+    {r.rework_round>0 && <span className="chip">返工第 {r.rework_round} 轮</span>}
+    {r.merge_sha && <code title={r.merge_sha}>{r.merge_sha.slice(0,8)}</code>}
+  </div>;
+}
 
 const options=["running","queued","succeeded","failed","blocked"].map(s=><option key={s}>{s}</option>);
 export function DispatchesPage(p:PageProps) {
@@ -45,10 +57,10 @@ export function DispatchesPage(p:PageProps) {
     {rows.notice}
     {rows.data?.length===0 && <p>暂无符合条件的派发</p>}
     <div className="split">
-      <div>{rows.data?.map(row=><button className="record" key={row.id} aria-pressed={row.id===id}
-        onClick={()=>select(row.id)}><Run run={row}/></button>)}</div>
+      <div>{rows.data?.map(row=><div key={row.id}><button className="record" aria-pressed={row.id===id}
+        onClick={()=>select(row.id)}><Run run={row}/></button><Quality run={row}/></div>)}</div>
       {detail.notice}
-      {r && <section key={r.id}><Run run={r}/>
+      {r && <section key={r.id}><Run run={r}/><Quality run={r}/>
         <h3>任务书</h3><pre>{r.prompt_md||"暂无任务书"}</pre>
         <h3>执行输出</h3><pre>{r.output_md||"暂无输出"}</pre>
         <Action submit={async (f,button)=>{

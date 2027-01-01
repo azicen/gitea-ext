@@ -96,6 +96,7 @@ func main() {
 	}
 	dispatchMod := dispatch.NewModule(db, authenticator)
 	rulingMod.Controller.Register(handler)
+	dispatchMod.Service.ConfigureQuality(repoMod.Service, giteaClient)
 	dispatchMod.Controller.SetUserLister(giteaClient.ListUsers)
 	dispatchMod.Controller.Register(handler)
 	srv := &http.Server{
