@@ -18,8 +18,8 @@ func (r *Repository) RegisterRunner(ctx context.Context, id string, caps []domai
 			return err
 		}
 		for _, c := range caps {
-			if err := tx.Exec(`INSERT INTO agent_slots(name,roles_json,max_concurrency,default_model,default_effort,updated_at)
- VALUES(?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING`, c.Agent, jsonText(c.Roles), c.MaxConcurrency, c.DefaultModel, c.DefaultEffort, now).Error; err != nil {
+			if err := tx.Exec(`INSERT INTO agent_slots(name,gitea_username,roles_json,max_concurrency,default_model,default_effort,updated_at)
+ VALUES(?,?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING`, c.Agent, c.Agent, jsonText(c.Roles), c.MaxConcurrency, c.DefaultModel, c.DefaultEffort, now).Error; err != nil {
 				return err
 			}
 		}
@@ -59,10 +59,10 @@ func (r *Repository) ListRunners(ctx context.Context) ([]domain.AgentRunner, err
 	return out, nil
 }
 func (r *Repository) UpsertSlot(ctx context.Context, s domain.AgentSlot) error {
-	return r.db.WithContext(ctx).Exec(`INSERT INTO agent_slots(name,roles_json,max_concurrency,enabled,default_model,default_effort,priority,updated_at)
- VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET roles_json=excluded.roles_json,max_concurrency=excluded.max_concurrency,
+	return r.db.WithContext(ctx).Exec(`INSERT INTO agent_slots(name,gitea_username,roles_json,max_concurrency,enabled,default_model,default_effort,priority,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET gitea_username=excluded.gitea_username,roles_json=excluded.roles_json,max_concurrency=excluded.max_concurrency,
  enabled=excluded.enabled,default_model=excluded.default_model,default_effort=excluded.default_effort,priority=excluded.priority,updated_at=excluded.updated_at`,
-		s.Name, jsonText(s.Roles), s.MaxConcurrency, s.Enabled, s.DefaultModel, s.DefaultEffort, s.Priority, time.Now().UTC()).Error
+		s.Name, s.GiteaUsername, jsonText(s.Roles), s.MaxConcurrency, s.Enabled, s.DefaultModel, s.DefaultEffort, s.Priority, time.Now().UTC()).Error
 }
 
 // Write first so SQLite serializes capacity checks with other claims.
@@ -77,10 +77,10 @@ func (r *Repository) ListSlots(ctx context.Context) (out []domain.AgentSlot, err
 			return err
 		}
 		var rows []struct {
-			Name, RolesJSON, DefaultModel, DefaultEffort      string
-			MaxConcurrency, Priority, Occupied, OnlineRunners int
-			Enabled                                           bool
-			UpdatedAt                                         time.Time
+			Name, GiteaUsername, RolesJSON, DefaultModel, DefaultEffort string
+			MaxConcurrency, Priority, Occupied, OnlineRunners           int
+			Enabled                                                     bool
+			UpdatedAt                                                   time.Time
 		}
 		if err := tx.Raw(`SELECT s.*,
  (SELECT count(*) FROM dispatch_runs WHERE status='running' AND agent_name=s.name) occupied,
@@ -91,7 +91,7 @@ func (r *Repository) ListSlots(ctx context.Context) (out []domain.AgentSlot, err
 		}
 		out = make([]domain.AgentSlot, len(rows))
 		for i, v := range rows {
-			out[i] = domain.AgentSlot{Name: v.Name, MaxConcurrency: v.MaxConcurrency, Enabled: v.Enabled, DefaultModel: v.DefaultModel, DefaultEffort: v.DefaultEffort, Priority: v.Priority, Occupied: v.Occupied, OnlineRunners: v.OnlineRunners, UpdatedAt: v.UpdatedAt}
+			out[i] = domain.AgentSlot{Name: v.Name, GiteaUsername: v.GiteaUsername, MaxConcurrency: v.MaxConcurrency, Enabled: v.Enabled, DefaultModel: v.DefaultModel, DefaultEffort: v.DefaultEffort, Priority: v.Priority, Occupied: v.Occupied, OnlineRunners: v.OnlineRunners, UpdatedAt: v.UpdatedAt}
 			if v.Enabled {
 				out[i].Free = max(0, v.MaxConcurrency-v.Occupied)
 			}

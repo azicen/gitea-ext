@@ -18,11 +18,16 @@ export const createDispatch=(payload:Create)=>write<DispatchRun>(path,payload);
 export const updateDispatch=(id:number,patch:Patch)=>write<DispatchRun>(path+"/"+id,patch,"PATCH");
 
 export type AgentSlot = {
-  name:string; roles:string[]; max_concurrency:number; enabled:boolean;
+  name:string; gitea_username:string; roles:string[]; max_concurrency:number; enabled:boolean;
   default_model:string; default_effort:string; priority:number;
   occupied:number; free:number; online_runners:number; updated_at:string;
 };
+export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"> & {agent:string};
+export type AgentRunner = {
+  runner_id:string; online:boolean; last_heartbeat_at:string; capabilities:RunnerCapability[];
+};
+export const fetchRunners=()=>list<AgentRunner>("api/v1/runners",{});
 export const fetchSlots=()=>list<AgentSlot>("api/v1/slots",{});
 export const saveSlot=(name:string,patch:Partial<Pick<AgentSlot,
-  "roles"|"max_concurrency"|"enabled"|"default_model"|"default_effort"|"priority">>)=>
+  "gitea_username"|"roles"|"max_concurrency"|"enabled"|"default_model"|"default_effort"|"priority">>)=>
   write<AgentSlot>("api/v1/slots/"+encodeURIComponent(name),patch,"PUT");

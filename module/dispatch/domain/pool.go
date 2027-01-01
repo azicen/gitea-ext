@@ -10,6 +10,7 @@ import (
 var ErrSlotBusy = errors.New("slot busy")
 
 type AgentSlot struct {
+	GiteaUsername  string    `json:"gitea_username"`
 	Name           string    `json:"name"`
 	Roles          []string  `json:"roles"`
 	MaxConcurrency int       `json:"max_concurrency"`
@@ -69,6 +70,7 @@ func (s *Service) UpsertSlot(ctx context.Context, v AgentSlot) error {
 	if strings.TrimSpace(v.Name) == "" || v.MaxConcurrency < 1 || len(v.Roles) == 0 {
 		return ErrInvalid
 	}
+	v.GiteaUsername = strings.TrimSpace(v.GiteaUsername)
 	return s.repo.UpsertSlot(ctx, v)
 }
 func (s *Service) ClaimDispatch(ctx context.Context, in ClaimInput) (*DispatchRun, error) {

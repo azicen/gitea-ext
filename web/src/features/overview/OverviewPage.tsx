@@ -5,7 +5,7 @@ import {listDispatches,fetchSlots,saveSlot} from "../../api/dispatch";
 import type {DagGraph} from "../dag/types";
 import {Run,useLoad,type PageProps} from "../shared";
 
-function SlotPanel() {
+function SlotPanel({jump}:Pick<PageProps,"jump">) {
   const [revision,refresh]=useState(0);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
@@ -23,12 +23,12 @@ function SlotPanel() {
     }
   }
   return <section>
-    <h3>Agent 槽位</h3>
+    <div className="bar"><h3>Agent 槽位</h3><button onClick={()=>jump("runners")}>管理运行器</button></div>
     {slots.notice}
     {error && <p role="alert">{error}</p>}
     {slots.data?.length===0 && "暂无已注册槽位，启动 gitea-ext-runner 后将自动注册"}
     {slots.data?.map(slot=><div className="line" key={slot.name}>
-      <strong>{slot.name}</strong>
+      <strong>{slot.name}{slot.gitea_username && slot.gitea_username!==slot.name && ' @'+slot.gitea_username}</strong>
       {slot.roles.map(role=><code key={role}>{role}</code>)}
       <span>在线 Runner {slot.online_runners} · 空闲 {slot.free} · 占用 {slot.occupied}/{slot.max_concurrency}</span>
       <span>默认模型 {slot.default_model||"—"} · 强度 {slot.default_effort||"—"}</span>
@@ -79,7 +79,7 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
         })}
       </section>
     </div>
-    <SlotPanel/>
+    <SlotPanel jump={jump}/>
     <h3>任务快览</h3>
     <div className="columns">{(Object.keys(columns) as (keyof typeof columns)[]).map(key=>{
       const tasks=nodes.filter(n=>n.status===key);

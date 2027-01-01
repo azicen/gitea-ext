@@ -84,12 +84,20 @@ func TestSlotClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	slot := slots[0]
+	if slot.GiteaUsername != "a" {
+		t.Fatal(slot)
+	}
+	slot.GiteaUsername = " manual "
 	slot.DefaultModel = "manual"
 	if err := s.UpsertSlot(ctx, slot); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RegisterRunner(ctx, "r", caps); err != nil {
 		t.Fatal(err)
+	}
+	slots, err = s.ListSlots(ctx)
+	if err != nil || len(slots) != 1 || slots[0].GiteaUsername != "manual" {
+		t.Fatal(slots, err)
 	}
 	in := domain.ClaimInput{RunnerID: "r", Agents: []string{"a"}}
 	if v, e := s.ClaimDispatch(ctx, in); e != nil || v != nil {

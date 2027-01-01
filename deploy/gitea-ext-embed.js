@@ -242,7 +242,7 @@
     sp.set("embed", "1");
     sp.set("scope", currentScope());
     const tab = cur.get("tab");
-    if (tab && /^(overview|dag|rulings|dispatches|settings)$/.test(tab)) sp.set("tab", tab);
+    if (tab && /^(overview|dag|rulings|dispatches|runners|settings)$/.test(tab)) sp.set("tab", tab);
     const focus = parsePositiveInt(cur.get("focus"));
     if (focus) sp.set("focus", String(focus));
     if (projectId) sp.set("project", projectId);

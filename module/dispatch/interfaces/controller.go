@@ -176,7 +176,7 @@ func (c *Controller) runnerHeartbeat(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, struct{}{}, c.s.HeartbeatRunner(r.Context(), r.PathValue("id")))
 }
 func (c *Controller) runners(w http.ResponseWriter, r *http.Request) {
-	if status, err := c.a.RequireAdmin(r); err != nil {
+	if status, err := c.a.RequireLogin(r); err != nil {
 		fail(w, status, err)
 		return
 	}

@@ -3,13 +3,14 @@ import {listRulings} from "./api/ruling";
 import { AdminPage } from "./features/admin/AdminPage";
 import { DagView } from "./features/dag/DagView";
 import {OverviewPage} from "./features/overview/OverviewPage";
+import {RunnersPage} from "./features/runners/RunnersPage";
 import {DispatchesPage} from "./features/dispatches/DispatchesPage";
 import {RulingsPage} from "./features/rulings/RulingsPage";
 import {RepoSettingsPage} from "./features/settings/RepoSettingsPage";
 import {useLoad,type Jump} from "./features/shared";
 import "./features/workspace.css";
 
-const tabs={overview:"总控面板",dag:"活动网络图",rulings:"裁决中心",dispatches:"派发档案",settings:"仓库设置"};
+const tabs={overview:"总控面板",dag:"活动网络图",rulings:"裁决中心",dispatches:"派发档案",runners:"运行器",settings:"仓库设置"};
 export function App() {
   const [search,setSearch]=useState(location.search);
   useEffect(()=>{
@@ -74,7 +75,7 @@ function Workspace({q,sync}:{q:URLSearchParams;sync:()=>void}) {
     <div className="ws-body" key={[owner,repo,tab].join("/")}>
       {tab==="dag"?<DagView focusIssue={Number(q.get("focus"))||undefined} onJumpTab={jump} onLocation={sync}/>:
         <div className="ws">{tab==="overview"?<OverviewPage {...props} query={q}/>:
-          tab==="rulings"?<RulingsPage {...props}/>:tab==="dispatches"?<DispatchesPage {...props}/>:<RepoSettingsPage {...props}/>}</div>}
+          tab==="rulings"?<RulingsPage {...props}/>:tab==="dispatches"?<DispatchesPage {...props}/>:tab==="runners"?<RunnersPage {...props}/>:<RepoSettingsPage {...props}/>}</div>}
     </div>
   </div>;
 }
