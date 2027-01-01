@@ -168,11 +168,38 @@
     return scope === "repo" || scope === "project" ? scope : projectId ? "project" : "repo";
   }
 
+  function applyFrameLayout(mode, height) {
+    const wrap = document.getElementById(FRAME_WRAP_ID);
+    const box = wrap?.firstElementChild;
+    if (!wrap || !box) return;
+    if (mode === "auto") {
+      wrap.classList.add("ui", "container");
+      wrap.style.width = "";
+      wrap.style.padding = "12px 0 20px";
+      const h = Math.max(460, Math.ceil(Number(height) || 460) + 4);
+      box.style.minHeight = "460px";
+      box.style.height = `${h}px`;
+    } else {
+      wrap.classList.remove("ui", "container");
+      wrap.style.width = "100%";
+      wrap.style.padding = "0 16px 16px";
+      const top = Math.round(box.getBoundingClientRect().top);
+      const h = Math.max(560, window.innerHeight - top - 20);
+      box.style.minHeight = "560px";
+      box.style.height = `${h}px`;
+    }
+  }
+
   window.addEventListener("message", (event) => {
-    if (event.origin !== window.location.origin || event.data?.type !== "gitea-ext:navigate") return;
+    if (event.origin !== window.location.origin) return;
     const frame = document.querySelector(`#${FRAME_WRAP_ID} iframe`);
     if (!frame || event.source !== frame.contentWindow || !isDagView()) return;
     const data = event.data;
+    if (data?.type === "gitea-ext:resize") {
+      applyFrameLayout(data.mode === "auto" ? "auto" : "viewport", data.height);
+      return;
+    }
+    if (data?.type !== "gitea-ext:navigate") return;
     if (data.owner !== owner || data.repo !== repo) return;
     const focus = parsePositiveInt(data.focus);
     if (!focus) return;
@@ -244,14 +271,10 @@
     if (!wrap) {
       wrap = document.createElement("div");
       wrap.id = FRAME_WRAP_ID;
-      wrap.style.width = "100%";
-      wrap.style.padding = "0 16px 16px";
       wrap.style.boxSizing = "border-box";
 
       const box = document.createElement("div");
       box.style.width = "100%";
-      box.style.height = "calc(100vh - 190px)";
-      box.style.minHeight = "560px";
       box.style.border = "1px solid var(--color-secondary, #d0d7de)";
       box.style.borderRadius = "6px";
       box.style.overflow = "hidden";
@@ -261,10 +284,13 @@
       iframe.style.width = "100%";
       iframe.style.height = "100%";
       iframe.style.border = "0";
+      iframe.setAttribute("scrolling", "no");
       iframe.setAttribute("title", "调度台");
       box.appendChild(iframe);
       wrap.appendChild(box);
       host.appendChild(wrap);
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      applyFrameLayout(tab && tab !== "dag" ? "auto" : "viewport", 560);
     } else {
       const frame = wrap.querySelector("iframe");
       if (frame.getAttribute("src") !== buildDagUrl()) frame.src = buildDagUrl();
@@ -389,6 +415,7 @@
     ];
     const card = document.createElement("div");
     card.id = id;
+    card.style.margin = "14px 0";
     card.innerHTML = `
       <h4 class="ui top attached header">调度台设置</h4>
       <div class="ui attached segment">

@@ -1,4 +1,9 @@
 .workspace { height:100%; display:flex; flex-direction:column; font-size:14px }
+.workspace.workspace-auto { height:auto; min-height:100% }
+.workspace.workspace-auto .ws-body { overflow:visible; flex:none }
+.workspace.workspace-auto .ws { max-width:none; padding:16px 18px }
+.workspace.workspace-auto .ws .split>div { max-height:none; overflow:visible }
+html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) { height:auto; overflow:hidden }
 .workspace nav { display:flex; flex:none; overflow:auto; background:var(--surface); border-bottom:1px solid var(--border); padding:0 10px }
 .workspace nav button { padding:12px 15px; border:0; border-bottom:3px solid transparent; background:none; color:var(--text); cursor:pointer; white-space:nowrap }
 .workspace nav button:hover,.workspace nav [aria-current] { color:var(--accent); border-color:var(--accent) }
