@@ -6,6 +6,7 @@ import (
 )
 
 type RepoConfig struct {
+	RepoID           int64     `json:"repo_id"`
 	AutoMerge        bool      `json:"auto_merge"`
 	MaxReworkRounds  int       `json:"max_rework_rounds"`
 	MergeStyle       string    `json:"merge_style"`
@@ -20,6 +21,7 @@ type RepoConfig struct {
 }
 
 type RepoStatus struct {
+	RepoID  int64      `json:"repo_id"`
 	Owner   string     `json:"owner"`
 	Repo    string     `json:"repo"`
 	Enabled bool       `json:"enabled"`
@@ -27,6 +29,7 @@ type RepoStatus struct {
 }
 
 type ManagedRepoItem struct {
+	RepoID   int64      `json:"repo_id"`
 	Owner    string     `json:"owner"`
 	Repo     string     `json:"repo"`
 	Enabled  bool       `json:"enabled"`

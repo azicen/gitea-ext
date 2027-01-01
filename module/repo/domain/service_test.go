@@ -35,6 +35,8 @@ func TestManagedRepos(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		out := json.NewEncoder(w)
 		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/repos/alice/demo", "GET /api/v1/repositories/42":
+			out.Encode(gitea.Repository{ID: 42, FullName: "alice/demo"})
 		case "GET /api/v1/repos/alice/demo/labels":
 			reads++
 			out.Encode(labels)
@@ -90,7 +92,7 @@ func TestManagedRepos(t *testing.T) {
 	}))
 	defer srv.Close()
 	db := database(t)
-	if _, err := db.Upsert(context.Background(), RepoConfig{Owner: "alice", Repo: "demo", Enabled: true, EnableLabelGuard: true}); err != nil {
+	if _, err := db.Save(context.Background(), RepoConfig{RepoID: 42, Owner: "alice", Repo: "demo", Enabled: true, EnableLabelGuard: true}); err != nil {
 		t.Fatal(err)
 	}
 	s := NewService(db, gitea.NewClient(srv.URL, srv.URL, "token"))
@@ -119,7 +121,9 @@ func TestManagedRepos(t *testing.T) {
 		}
 		return res
 	}
-	s.InvalidateRepo("alice", "demo")
+	if err := s.RefreshRepository(ctx, 42, "alice", "demo"); err != nil {
+		t.Fatal(err)
+	}
 	if !run(false).Skipped || reads != 1 {
 		t.Fatal("cooldown lost")
 	}
@@ -169,8 +173,8 @@ type guardConfig struct {
 	enabled bool
 }
 
-func (c guardConfig) Get(context.Context, string, string) (*RepoConfig, bool, error) {
-	return &RepoConfig{Enabled: true, EnableLabelGuard: c.enabled}, true, nil
+func (c guardConfig) GetByID(context.Context, int64) (*RepoConfig, bool, error) {
+	return &RepoConfig{RepoID: 42, Owner: "alice", Repo: "demo", Enabled: true, EnableLabelGuard: c.enabled}, true, nil
 }
 
 func TestSyncIssueStateFromLabelsAsync(t *testing.T) {
@@ -189,7 +193,7 @@ func TestSyncIssueStateFromLabelsAsync(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				g := &fake{}
 				s := NewService(guardConfig{enabled: tc.guard}, g)
-				s.SyncIssueStateFromLabelsAsync("alice", "demo", 7, tc.state, []string{tc.label})
+				s.SyncIssueStateFromLabelsAsync(42, "alice", "demo", 7, tc.state, []string{tc.label})
 				synctest.Wait()
 				if !slices.Equal(g.edits, tc.want) {
 					t.Fatalf("edits = %v, want %v", g.edits, tc.want)
@@ -218,7 +222,7 @@ func (*fake) CreateLabel(context.Context, string, string, gitea.CreateLabelOptio
 }
 
 func TestDatabaseSwitches(t *testing.T) {
-	g := &fake{refs: []gitea.RepoRef{{Owner: "alice", Name: "demo"}}}
+	g := &fake{refs: []gitea.RepoRef{{ID: 42, Owner: "alice", Name: "demo"}}}
 	s := NewService(database(t), g)
 	ctx := context.Background()
 	a := gitea.AuthHeaders{}
@@ -229,7 +233,7 @@ func TestDatabaseSwitches(t *testing.T) {
 		}
 		return st
 	}
-	if st := status(); st.Enabled || st.Config != (RepoConfig{Owner: st.Owner, Repo: st.Repo, AutoMerge: true, MaxReworkRounds: 3, MergeStyle: "squash"}) {
+	if st := status(); st.Enabled || st.Config != (RepoConfig{RepoID: 42, Owner: st.Owner, Repo: st.Repo, AutoMerge: true, MaxReworkRounds: 3, MergeStyle: "squash"}) {
 		t.Fatal(st)
 	}
 	list := func(enabled bool) {
@@ -279,5 +283,41 @@ func TestMergePolicy(t *testing.T) {
 		if err := cfg.ValidatePolicy(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func (*fake) GetRepo(_ context.Context, o, n string, _ gitea.AuthHeaders) (gitea.Repository, error) {
+	return gitea.Repository{ID: 42, FullName: o + "/" + n}, nil
+}
+
+type renamedGateway struct{ *fake }
+
+func (g renamedGateway) ListLabels(ctx context.Context, o, n string, a gitea.AuthHeaders) ([]gitea.Label, error) {
+	if g.reads > 0 && (o != "other" || n != "new-name") {
+		return nil, fmt.Errorf("stale repository %s/%s", o, n)
+	}
+	return g.fake.ListLabels(ctx, o, n, a)
+}
+func (renamedGateway) GetRepoByID(context.Context, int64, gitea.AuthHeaders) (gitea.Repository, error) {
+	return gitea.Repository{ID: 42, FullName: "other/new-name"}, nil
+}
+func TestRename(t *testing.T) {
+	ctx, db := t.Context(), database(t)
+	gw := renamedGateway{&fake{}}
+	s := NewService(db, gw)
+	_, _, err := s.SaveConfig(ctx, RepoConfig{Owner: "org", Repo: "old-name", Enabled: true, EnableLabelGuard: true}, gitea.AuthHeaders{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.GetRepoStatus(ctx, "org", "new-name")
+	if err != nil || !st.Enabled || st.RepoID != 42 || st.Config.Repo != "new-name" {
+		t.Fatal(st, err)
+	}
+	if _, _, _, err := s.ReconcileAllManagedRepos(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, ok, err := db.GetByID(ctx, 42)
+	if err != nil || !ok || gw.reads != 2 || !c.Enabled || c.Owner != "other" || c.Repo != "new-name" {
+		t.Fatal(c, err)
 	}
 }

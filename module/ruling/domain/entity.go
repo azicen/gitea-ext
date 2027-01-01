@@ -39,6 +39,7 @@ type Ruling struct {
 	OverrideTier   string      `json:"override_tier"`
 	OverrideAgent  string      `json:"override_agent"`
 	ID             int64       `json:"id"`
+	RepoID         int64       `json:"repo_id"`
 	Owner          string      `json:"owner"`
 	Repo           string      `json:"repo"`
 	Title          string      `json:"title"`
@@ -58,6 +59,7 @@ type Ruling struct {
 type CreateInput struct {
 	OverrideTier  string  `json:"override_tier"`
 	OverrideAgent string  `json:"override_agent"`
+	RepoID        int64   `json:"repo_id"`
 	Owner         string  `json:"owner"`
 	Repo          string  `json:"repo"`
 	Title         string  `json:"title"`
@@ -67,6 +69,7 @@ type CreateInput struct {
 	IssueNumbers  []int64 `json:"issue_numbers" gorm:"-"`
 }
 type ListFilter struct {
+	RepoID      int64  `json:"repo_id"`
 	Owner       string `json:"owner"`
 	Repo        string `json:"repo"`
 	IssueNumber int64  `json:"issue_number"`

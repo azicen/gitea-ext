@@ -417,7 +417,10 @@ type CreateLabelOption struct {
 	IsArchived  bool   `json:"is_archived"`
 }
 
-type RepoRef struct{ Owner, Name, FullName string }
+type RepoRef struct {
+	ID                    int64
+	Owner, Name, FullName string
+}
 
 func repoPath(owner, repo string) string {
 	return "/api/v1/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
@@ -430,6 +433,7 @@ func (c *Client) ListAccessibleRepos(ctx context.Context, auth AuthHeaders) ([]R
 		var result struct {
 			OK   bool
 			Data []struct {
+				ID       int64
 				Name     string
 				FullName string `json:"full_name"`
 				Owner    struct{ Login, Username string }
@@ -457,7 +461,7 @@ func (c *Client) ListAccessibleRepos(ctx context.Context, auth AuthHeaders) ([]R
 			key := strings.ToLower(r.FullName)
 			if owner != "" && r.Name != "" && !seen[key] {
 				seen[key] = true
-				repos = append(repos, RepoRef{Owner: owner, Name: r.Name, FullName: r.FullName})
+				repos = append(repos, RepoRef{ID: r.ID, Owner: owner, Name: r.Name, FullName: r.FullName})
 			}
 		}
 		if len(result.Data) < defaultPageSize {
@@ -530,7 +534,13 @@ func (c *Client) RemoveIssueLabel(ctx context.Context, owner, repo string, index
 	return err
 }
 
-type RepoInfo struct {
+type Repository struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	Owner    struct {
+		Username string `json:"username"`
+	} `json:"owner"`
 	DefaultBranch string `json:"default_branch"`
 	CloneURL      string `json:"clone_url"`
 }
@@ -553,8 +563,8 @@ type CreatePullRequestOption struct {
 	Base  string `json:"base"`
 }
 
-func (c *Client) GetRepo(ctx context.Context, owner, repo string, auth AuthHeaders) (RepoInfo, error) {
-	var v RepoInfo
+func (c *Client) GetRepo(ctx context.Context, owner, repo string, auth AuthHeaders) (Repository, error) {
+	var v Repository
 	err := c.getJSON(ctx, repoPath(owner, repo), auth, &v)
 	return v, err
 }
@@ -676,4 +686,10 @@ func (c *Client) MergePullRequest(ctx context.Context, owner, repo string, n int
 		}
 	}
 	return true, false, sha, nil
+}
+
+func (c *Client) GetRepoByID(ctx context.Context, id int64, auth AuthHeaders) (Repository, error) {
+	var v Repository
+	err := c.getJSON(ctx, fmt.Sprintf("/api/v1/repositories/%d", id), auth, &v)
+	return v, err
 }

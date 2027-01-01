@@ -28,7 +28,12 @@ func (r *Repository) Create(ctx context.Context, v *domain.DispatchRun) error {
 }
 func (r *Repository) List(ctx context.Context, f domain.ListFilter) ([]domain.DispatchRun, error) {
 	db := r.db.WithContext(ctx)
-	q := db.Model(&record{}).Where("owner=? AND repo=?", f.Owner, f.Repo)
+	q := db.Model(&record{})
+	if f.RepoID > 0 {
+		q = q.Where("repo_id=?", f.RepoID)
+	} else {
+		q = q.Where("owner=? AND repo=?", f.Owner, f.Repo)
+	}
 	if f.Status != "" {
 		q = q.Where("status=?", f.Status)
 	}

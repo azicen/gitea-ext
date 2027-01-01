@@ -43,7 +43,7 @@ export function AdminPage() {
   function save(owner: string, repo: string, config: Settings, form?: HTMLFormElement) {
     void run(async () => {
       const { item, reconcile_error } = await saveRepoConfig(owner, repo, config);
-      setItems(old => [...old.filter(r => r.full_name.toLowerCase() !== item.full_name), item]
+      setItems(old => [...old.filter(r => item.repo_id ? r.repo_id !== item.repo_id : r.full_name.toLowerCase() !== item.full_name.toLowerCase()), item]
         .sort((a, b) => a.full_name.localeCompare(b.full_name)));
       if (form) {
         form.reset();
@@ -101,7 +101,7 @@ export function AdminPage() {
         <input type="search" aria-label="搜索仓库" placeholder="搜索所有者或仓库名" value={query} onChange={e => setQuery(e.target.value)} />
       </header>
       <small>更改后自动保存。</small>
-      {filtered.map(row => <article key={row.full_name}>
+      {filtered.map(row => <article key={row.repo_id ?? row.full_name}>
         <div>
           <strong>{row.full_name}</strong>
           <span>{row.enabled ? "已启用" : "未启用"}</span>

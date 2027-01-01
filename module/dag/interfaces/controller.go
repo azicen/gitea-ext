@@ -178,6 +178,7 @@ func (h *Controller) handleWebhook(w http.ResponseWriter, r *http.Request) {
 			} `json:"labels"`
 		} `json:"issue"`
 		Repository struct {
+			ID       int64  `json:"id"`
 			FullName string `json:"full_name"`
 			Name     string `json:"name"`
 			Owner    struct {
@@ -206,16 +207,21 @@ func (h *Controller) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.guard != nil {
-		h.guard.InvalidateRepo(owner, repo)
+		if payload.Repository.ID > 0 {
+			if err := h.guard.RefreshRepository(r.Context(), payload.Repository.ID, owner, repo); err != nil {
+				server.WriteJSON(w, 500, map[string]string{"error": "repository refresh failed"})
+				return
+			}
+		}
 		issue := payload.Issue
 		if (payload.Action == "label_updated" || payload.Action == "labeled") && issue != nil && issue.Number > 0 {
 			names := make([]string, len(issue.Labels))
 			for i, label := range issue.Labels {
 				names[i] = label.Name
 			}
-			h.guard.SyncIssueStateFromLabelsAsync(owner, repo, issue.Number, issue.State, names)
+			h.guard.SyncIssueStateFromLabelsAsync(payload.Repository.ID, owner, repo, issue.Number, issue.State, names)
 		} else {
-			h.guard.TriggerReconcileAsync(owner, repo, true)
+			h.guard.TriggerReconcileAsync(owner, repo, true, payload.Repository.ID)
 		}
 	}
 	removed := h.dagSvc.InvalidateRepo(owner, repo)

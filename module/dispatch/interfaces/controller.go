@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"gitea-ext/module/dispatch/domain"
+	repoweb "gitea-ext/module/repo/interfaces"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/server"
 	"io"
@@ -13,6 +14,7 @@ import (
 )
 
 type Controller struct {
+	repoweb.Resolver
 	userLister func(context.Context, gitea.AuthHeaders) ([]gitea.User, error)
 	s          *domain.Service
 	a          *server.Authenticator
@@ -87,6 +89,9 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 		}
 		f.IssueNumber = n
 	}
+	if !c.ResolveRequest(w, r, &f.RepoID, &f.Owner, &f.Repo) {
+		return
+	}
 	if err := f.Validate(); err != nil {
 		fail(w, 400, err)
 		return
@@ -96,6 +101,11 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := c.s.List(r.Context(), f)
+	if f.RepoID > 0 {
+		for i := range items {
+			items[i].Owner, items[i].Repo = f.Owner, f.Repo
+		}
+	}
 	respond(w, 200, map[string]any{"items": items}, err)
 }
 func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +115,9 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 	}
 	var in domain.CreateInput
 	if !decode(w, r, &in) {
+		return
+	}
+	if !c.ResolveRequest(w, r, &in.RepoID, &in.Owner, &in.Repo) {
 		return
 	}
 	if err := in.Validate(); err != nil {
@@ -133,6 +146,9 @@ func (c *Controller) item(w http.ResponseWriter, r *http.Request) {
 	item, err := c.s.Get(ctx, id)
 	if err != nil {
 		respond(w, 0, nil, err)
+		return
+	}
+	if item.RepoID > 0 && !c.ResolveRequest(w, r, &item.RepoID, &item.Owner, &item.Repo) {
 		return
 	}
 	if read {
@@ -247,6 +263,9 @@ func (c *Controller) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := c.s.ClaimDispatch(r.Context(), in)
+	if err == nil && item != nil && item.RepoID > 0 && !c.ResolveRequest(w, r, &item.RepoID, &item.Owner, &item.Repo) {
+		return
+	}
 	if item == nil && err == nil {
 		w.WriteHeader(204)
 		return

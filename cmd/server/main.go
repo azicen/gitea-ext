@@ -68,12 +68,20 @@ func main() {
 	handler := server.NewHandler(cfg, staticFS)
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)
-	rulingMod := ruling.NewModule(db, authenticator)
+	rulingMod := ruling.NewModule(db, authenticator, repoMod.Service)
 	if giteaClient.HasStaticToken() {
 		rulingMod.Service.SetOnDecided(func(_ context.Context, r rulingdomain.Ruling) {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
+				if r.RepoID > 0 {
+					st, err := repoMod.Service.Resolve(ctx, r.RepoID, "", "", gitea.AuthHeaders{})
+					if err != nil {
+						log.Printf("resolve ruling %d: %v", r.ID, err)
+						return
+					}
+					r.Owner, r.Repo = st.Owner, st.Repo
+				}
 				labels, err := giteaClient.ListLabels(ctx, r.Owner, r.Repo, gitea.AuthHeaders{})
 				if err != nil {
 					log.Printf("list labels for ruling %d: %v", r.ID, err)
@@ -90,11 +98,11 @@ func main() {
 					}
 					break
 				}
-				repoMod.Service.TriggerReconcileAsync(r.Owner, r.Repo, true)
+				repoMod.Service.TriggerReconcileAsync(r.Owner, r.Repo, true, r.RepoID)
 			}()
 		})
 	}
-	dispatchMod := dispatch.NewModule(db, authenticator)
+	dispatchMod := dispatch.NewModule(db, authenticator, repoMod.Service)
 	rulingMod.Controller.Register(handler)
 	dispatchMod.Service.ConfigureQuality(repoMod.Service, giteaClient)
 	dispatchMod.Controller.SetUserLister(giteaClient.ListUsers)

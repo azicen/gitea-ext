@@ -54,6 +54,7 @@ type DispatchRun struct {
 	Role           string     `json:"role"`
 
 	ID           int64      `json:"id"`
+	RepoID       int64      `json:"repo_id"`
 	Owner        string     `json:"owner"`
 	Repo         string     `json:"repo"`
 	Title        string     `json:"title"`
@@ -86,6 +87,7 @@ type CreateInput struct {
 	Tier           string `json:"tier"`
 	Role           string `json:"role"`
 
+	RepoID       int64      `json:"repo_id"`
 	Owner        string     `json:"owner"`
 	Repo         string     `json:"repo"`
 	Title        string     `json:"title"`
@@ -101,6 +103,7 @@ type CreateInput struct {
 	IssueNumbers []int64    `json:"issue_numbers" gorm:"-"`
 }
 type ListFilter struct {
+	RepoID      int64  `json:"repo_id"`
 	Owner       string `json:"owner"`
 	Repo        string `json:"repo"`
 	IssueNumber int64  `json:"issue_number"`

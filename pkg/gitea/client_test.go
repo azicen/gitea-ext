@@ -183,3 +183,17 @@ func TestPullRequestQuality(t *testing.T) {
 		}
 	}
 }
+
+func TestGetRepoByID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v1/repositories/42" {
+			t.Error(r.Method, r.URL)
+		}
+		w.Write([]byte(`{"id":42,"name":"demo","full_name":"org/demo","owner":{"username":"org"},"default_branch":"main","clone_url":"clone"}`))
+	}))
+	defer srv.Close()
+	v, err := NewClient(srv.URL, srv.URL, "token").GetRepoByID(t.Context(), 42, AuthHeaders{})
+	if err != nil || v.ID != 42 || v.Name != "demo" || v.Owner.Username != "org" || v.FullName != "org/demo" || v.DefaultBranch != "main" || v.CloneURL != "clone" {
+		t.Fatal(v, err)
+	}
+}

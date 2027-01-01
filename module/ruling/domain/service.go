@@ -26,7 +26,7 @@ func (in *CreateInput) Validate() error {
 	if in.Category == "" {
 		in.Category = CategoryAutoRuled
 	}
-	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validOverride(in.OverrideTier) || !validCategory(in.Category) {
+	if in.RepoID < 0 || !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validOverride(in.OverrideTier) || !validCategory(in.Category) {
 		return ErrInvalid
 	}
 	return nil
@@ -43,7 +43,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Ruling, error) {
 	}
 	slices.Sort(issues)
 	now := time.Now().UTC()
-	item := &Ruling{OverrideTier: in.OverrideTier, OverrideAgent: in.OverrideAgent, Owner: in.Owner, Repo: in.Repo, Title: in.Title, Category: in.Category, Arbiter: in.Arbiter, BodyMD: in.BodyMD, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	item := &Ruling{OverrideTier: in.OverrideTier, OverrideAgent: in.OverrideAgent, RepoID: in.RepoID, Owner: in.Owner, Repo: in.Repo, Title: in.Title, Category: in.Category, Arbiter: in.Arbiter, BodyMD: in.BodyMD, IssueNumbers: slices.Compact(issues), CreatedAt: now}
 	item.Amendments = []Amendment{}
 	if item.Category == CategoryNeedsUser {
 		item.Status = StatusPending
@@ -58,7 +58,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Ruling, error) {
 }
 func (f *ListFilter) Validate() error {
 	f.Owner, f.Repo = normalize(f.Owner), normalize(f.Repo)
-	if !server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo) || f.IssueNumber < 0 || (f.Category != "" && !validCategory(f.Category)) || (f.Status != "" && f.Status != StatusPending && f.Status != StatusResolved) {
+	if f.RepoID < 0 || f.RepoID == 0 && (!server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo)) || f.IssueNumber < 0 || (f.Category != "" && !validCategory(f.Category)) || (f.Status != "" && f.Status != StatusPending && f.Status != StatusResolved) {
 		return ErrInvalid
 	}
 	return nil

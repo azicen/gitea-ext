@@ -39,8 +39,16 @@ func TestArchives(t *testing.T) {
 	defer gorm.Close(db)
 	a := server.NewAuthenticator(archiveGateway{}, false)
 	h := server.NewHandler(config.Config{}, nil)
-	ruling.NewModule(db, a).Controller.Register(h)
-	dispatch.NewModule(db, a).Controller.Register(h)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":42,"full_name":"alice/demo"}`))
+	}))
+	defer srv.Close()
+	m, err := repo.NewModule(db, gitea.NewClient(srv.URL, srv.URL, "token"), config.Config{}, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruling.NewModule(db, a, m.Service).Controller.Register(h)
+	dispatch.NewModule(db, a, m.Service).Controller.Register(h)
 	const member = "Bearer member"
 	call := func(method, path, token, body string, status int, want string) {
 		t.Helper()
@@ -235,7 +243,11 @@ func TestHandlers(t *testing.T) {
 }
 
 func TestRepoStatus(t *testing.T) {
-	h := repoHandler(t, "https://git.example.com")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":42,"full_name":"alice/demo"}`))
+	}))
+	defer srv.Close()
+	h := repoHandler(t, srv.URL)
 	for _, tc := range []struct {
 		query   string
 		status  int
@@ -279,14 +291,18 @@ func testHandler(t *testing.T, url string, disabled bool) *server.Handler {
 	}
 	h := server.NewHandler(cfg, nil)
 	m.Controller.Register(h)
-	ruling.NewModule(db, a).Controller.Register(h)
-	dispatch.NewModule(db, a).Controller.Register(h)
+	ruling.NewModule(db, a, m.Service).Controller.Register(h)
+	dispatch.NewModule(db, a, m.Service).Controller.Register(h)
 	dagmodule.NewModule(client, m.Service, cfg, a).Controller.Register(h)
 	return h
 }
 
 func TestAdmin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/repos/alice/demo" {
+			w.Write([]byte(`{"id":42,"full_name":"alice/demo"}`))
+			return
+		}
 		if r.URL.Path == "/api/v1/repos/search" {
 			w.Write([]byte(`{"ok":true,"data":[]}`))
 			return
@@ -398,4 +414,34 @@ func TestAuthentication(t *testing.T) {
 	check("POST", "dependencies", "", "", 401)
 	check("POST", "dependencies", "session=member", "", 403)
 	check("POST", "dependencies", "", "Bearer member", 403)
+}
+
+func TestArchiveTransfer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/repos/org/old-name":
+			w.Write([]byte(`{"id":42,"full_name":"org/old-name"}`))
+		case "/api/v1/repos/other/new-name", "/api/v1/repositories/42":
+			w.Write([]byte(`{"id":42,"full_name":"other/new-name"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	h := repoHandler(t, srv.URL)
+	for _, resource := range []string{"rulings", "dispatches"} {
+		path := "/api/v1/" + resource
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(`{"owner":"org","repo":"old-name","title":"test"}`)))
+		if w.Code != 201 || !strings.Contains(w.Body.String(), `"repo_id":42`) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		for _, suffix := range []string{"?owner=other&repo=new-name", "?repo_id=42", "/1"} {
+			w = httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", path+suffix, nil))
+			if w.Code != 200 || !strings.Contains(w.Body.String(), `"repo":"new-name"`) {
+				t.Fatal(path+suffix, w.Code, w.Body.String())
+			}
+		}
+	}
 }

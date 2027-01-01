@@ -6,13 +6,14 @@ import (
 )
 
 type ConfigRepository interface {
-	Get(context.Context, string, string) (*RepoConfig, bool, error)
-	Upsert(context.Context, RepoConfig) (RepoConfig, error)
+	GetByID(context.Context, int64) (*RepoConfig, bool, error)
+	Save(context.Context, RepoConfig) (RepoConfig, error)
 	List(context.Context) ([]RepoConfig, error)
-	ListEnabled(context.Context) ([]RepoConfig, error)
+	UpdateNames(context.Context, int64, string, string) error
 }
 
 type GiteaGateway interface {
+	GetRepo(context.Context, string, string, gitea.AuthHeaders) (gitea.Repository, error)
 	EditIssueState(ctx context.Context, owner, repo string, index int64, state string, auth gitea.AuthHeaders) (gitea.Issue, error)
 	ListIssues(ctx context.Context, owner, repo string, auth gitea.AuthHeaders) ([]gitea.Issue, error)
 	ListDependenciesBatch(ctx context.Context, owner, repo string, indices []int64, auth gitea.AuthHeaders) (map[int64][]gitea.Issue, error)

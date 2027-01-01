@@ -68,3 +68,22 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 }
+
+func TestListAfterTransfer(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	s := domain.NewService(infras.NewRepository(db))
+	for _, id := range []int64{42, 43} {
+		_, err := s.Create(t.Context(), domain.CreateInput{RepoID: id, Owner: "org", Repo: "old-name", Title: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := s.List(t.Context(), domain.ListFilter{RepoID: 42, Owner: "other", Repo: "new-name"})
+	if err != nil || len(items) != 1 || items[0].RepoID != 42 {
+		t.Fatal(items, err)
+	}
+}

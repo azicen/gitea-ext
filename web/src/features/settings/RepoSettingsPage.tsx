@@ -15,11 +15,11 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
     setError(undefined);
     try {
       if(config){
-        const saved=await saveRepoConfig(owner,repo,config);
+        const saved=await saveRepoConfig(data?.owner ?? owner,data?.repo ?? repo,config);
         setMessage(saved.reconcile_error?"设置已保存，标签修复失败："+saved.reconcile_error:"设置已保存");
         bump(v=>v+1);
       }else{
-        const result=await reconcileRepoLabels(owner,repo);
+        const result=await reconcileRepoLabels(data?.owner ?? owner,data?.repo ?? repo);
         setMessage(result.skipped?"已跳过修复":"新增 "+result.created+" 个标签，更新 "+result.updated+" 个标签，同步工单 "+(result.synced ?? 0)+" 条");
       }
     }catch(e){

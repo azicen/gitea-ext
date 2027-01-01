@@ -1,6 +1,7 @@
 package ruling
 
 import (
+	repo "gitea-ext/module/repo/domain"
 	"gitea-ext/module/ruling/domain"
 	"gitea-ext/module/ruling/infras"
 	"gitea-ext/module/ruling/interfaces"
@@ -13,7 +14,9 @@ type Module struct {
 	Controller *interfaces.Controller
 }
 
-func NewModule(db *gorm.DB, a *server.Authenticator) *Module {
+func NewModule(db *gorm.DB, a *server.Authenticator, repos *repo.Service) *Module {
 	s := domain.NewService(infras.NewRepository(db))
-	return &Module{s, interfaces.NewController(s, a)}
+	c := interfaces.NewController(s, a)
+	c.Repos = repos
+	return &Module{s, c}
 }

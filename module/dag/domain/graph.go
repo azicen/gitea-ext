@@ -155,7 +155,7 @@ func cacheKey(owner, repo string, projectID int64, scope string) string {
 // Caching is only used when the server holds a static GITEA_TOKEN, to avoid leaking private data across browser users.
 func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
 	if s.guard != nil && s.client.HasStaticToken() {
-		s.guard.TriggerReconcileAsync(owner, repo, false)
+		s.guard.TriggerReconcileAsync(owner, repo, false, 0)
 	}
 	useCache := s.ttl > 0 && s.client.HasStaticToken()
 	scope = normalizeScope(scope, projectID)
@@ -340,19 +340,19 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 
 		nodes = append(nodes, Node{
 			ProjectID: id, ProjectTitle: titles[id], ID: it.Number,
-			Number:    it.Number,
-			Title:     it.Title,
-			State:     it.State,
-			Status:    status,
-			HTMLURL:   htmlURL,
+			Number:      it.Number,
+			Title:       it.Title,
+			State:       it.State,
+			Status:      status,
+			HTMLURL:     htmlURL,
 			Milestone:   ms,
 			MilestoneID: msID,
-			Column:    col,
-			Labels:    labels,
-			DependsOn: deps,
-			Blocks:    blocks,
-			InCycle:   cycleSet[it.Number],
-			UpdatedAt: it.UpdatedAt,
+			Column:      col,
+			Labels:      labels,
+			DependsOn:   deps,
+			Blocks:      blocks,
+			InCycle:     cycleSet[it.Number],
+			UpdatedAt:   it.UpdatedAt,
 		})
 	}
 
@@ -533,15 +533,15 @@ func (s *Service) AddDependency(ctx context.Context, owner, repo string, issueIn
 	}
 	s.InvalidateRepo(owner, repo)
 	if s.guard != nil {
-		s.guard.TriggerReconcileAsync(owner, repo, true)
+		s.guard.TriggerReconcileAsync(owner, repo, true, 0)
 	}
 	return nil
 }
 
 type RepoGuard interface {
-	InvalidateRepo(owner, repo string)
-	SyncIssueStateFromLabelsAsync(owner, repo string, issueNumber int64, currentState string, labelNames []string)
-	TriggerReconcileAsync(owner, repo string, force bool)
+	RefreshRepository(context.Context, int64, string, string) error
+	SyncIssueStateFromLabelsAsync(id int64, owner, repo string, issueNumber int64, currentState string, labelNames []string)
+	TriggerReconcileAsync(owner, repo string, force bool, id int64)
 }
 
 type GraphRepository interface {

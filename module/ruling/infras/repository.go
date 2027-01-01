@@ -14,10 +14,10 @@ func NewRepository(db *gorm.DB) *Repository { return &Repository{db} }
 func (r *Repository) Create(ctx context.Context, v *domain.Ruling) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Allocate the sequence in the first write, without a separate read snapshot.
-		err := tx.Raw(`INSERT INTO rulings(owner,repo,seq,code,title,category,status,arbiter,body_md,created_at,resolved_at,override_tier,override_agent)
-SELECT ?,?,n,'R'||n,?,?,?,?,?,?,?,?,? FROM
-(SELECT COALESCE(MAX(seq),0)+1 AS n FROM rulings WHERE owner=? AND repo=?)
-RETURNING id,seq,code`, v.Owner, v.Repo, v.Title, v.Category, v.Status, v.Arbiter, v.BodyMD, v.CreatedAt, v.ResolvedAt, v.OverrideTier, v.OverrideAgent, v.Owner, v.Repo).Row().Scan(&v.ID, &v.Seq, &v.Code)
+		err := tx.Raw(`INSERT INTO rulings(repo_id,owner,repo,seq,code,title,category,status,arbiter,body_md,created_at,resolved_at,override_tier,override_agent)
+SELECT ?,?,?,n,'R'||n,?,?,?,?,?,?,?,?,? FROM
+(SELECT COALESCE(MAX(seq),0)+1 AS n FROM rulings WHERE repo_id=? AND (repo_id>0 OR (owner=? AND repo=?)))
+RETURNING id,seq,code`, v.RepoID, v.Owner, v.Repo, v.Title, v.Category, v.Status, v.Arbiter, v.BodyMD, v.CreatedAt, v.ResolvedAt, v.OverrideTier, v.OverrideAgent, v.RepoID, v.Owner, v.Repo).Row().Scan(&v.ID, &v.Seq, &v.Code)
 		if err != nil {
 			return err
 		}
@@ -33,7 +33,12 @@ RETURNING id,seq,code`, v.Owner, v.Repo, v.Title, v.Category, v.Status, v.Arbite
 }
 func (r *Repository) List(ctx context.Context, f domain.ListFilter) ([]domain.Ruling, error) {
 	db := r.db.WithContext(ctx)
-	q := db.Model(&record{}).Where("owner=? AND repo=?", f.Owner, f.Repo)
+	q := db.Model(&record{})
+	if f.RepoID > 0 {
+		q = q.Where("repo_id=?", f.RepoID)
+	} else {
+		q = q.Where("owner=? AND repo=?", f.Owner, f.Repo)
+	}
 	if f.Status != "" {
 		q = q.Where("status=?", f.Status)
 	}

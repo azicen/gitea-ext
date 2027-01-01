@@ -3,12 +3,13 @@ package infras
 import "time"
 
 type RepoConfigModel struct {
+	RepoID          int64 `gorm:"primaryKey;autoIncrement:false" json:"repo_id"`
 	AutoMerge       bool
 	MaxReworkRounds int
 	MergeStyle      string
 
-	Owner            string `gorm:"uniqueIndex:idx_repo_configs_owner_repo"`
-	Repo             string `gorm:"uniqueIndex:idx_repo_configs_owner_repo"`
+	Owner            string
+	Repo             string
 	Enabled          bool
 	EnableDAG        bool
 	EnableRulings    bool

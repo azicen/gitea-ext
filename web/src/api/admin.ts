@@ -1,6 +1,7 @@
 import { apiBase, apiRequest } from "./client";
 export { ApiError } from "./client";
 export type Settings = {
+  repo_id?: number;
   enabled: boolean;
   enable_dag: boolean;
   enable_rulings: boolean;
@@ -11,6 +12,7 @@ export type Settings = {
   merge_style: "squash" | "merge" | "rebase";
 };
 export type Repo = {
+  repo_id?: number;
   owner: string;
   repo: string;
   full_name: string;
@@ -27,7 +29,7 @@ function request<T>(suffix="", options?:RequestInit) {
 }
 
 export const fetchRepoStatus = (owner:string,repo:string) =>
-  apiRequest<Pick<Repo,"enabled"|"config">>(
+  apiRequest<Pick<Repo,"repo_id"|"owner"|"repo"|"enabled"|"config">>(
     "api/v1/repo-status?" + new URLSearchParams({owner,repo}));
 
 export const fetchAdminRepos = () => request<{ items: Repo[] }>();

@@ -53,10 +53,11 @@
     },
     {
       "name": "copilot",
-      "adapter": "command",
+      "adapter": "acp",
       "gitea_token_env": "GITEA_TOKEN_COPILOT",
       "command": [
-        "copilot"
+        "copilot",
+        "--acp"
       ]
     }
   ]

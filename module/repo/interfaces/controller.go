@@ -62,7 +62,7 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 		fail(w, code, err.Error())
 		return
 	}
-	st, e := c.s.GetRepoStatus(r.Context(), o, n)
+	st, e := c.s.Resolve(r.Context(), 0, o, n, auth(r))
 	if e != nil {
 		fail(w, server.MapGiteaStatus(e), "repository status failed")
 		return
@@ -74,7 +74,7 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 			log.Printf("status reconciliation: %v", e)
 		}
 	}
-	server.WriteJSON(w, 200, map[string]any{"enabled": st.Enabled, "config": st.Config})
+	server.WriteJSON(w, 200, st)
 }
 
 func (c *Controller) list(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ import (
 	"gitea-ext/module/dispatch/domain"
 	"gitea-ext/module/dispatch/infras"
 	"gitea-ext/module/dispatch/interfaces"
+	repo "gitea-ext/module/repo/domain"
 	"gitea-ext/pkg/server"
 	"gorm.io/gorm"
 )
@@ -13,7 +14,9 @@ type Module struct {
 	Controller *interfaces.Controller
 }
 
-func NewModule(db *gorm.DB, a *server.Authenticator) *Module {
+func NewModule(db *gorm.DB, a *server.Authenticator, repos *repo.Service) *Module {
 	s := domain.NewService(infras.NewRepository(db))
-	return &Module{s, interfaces.NewController(s, a)}
+	c := interfaces.NewController(s, a)
+	c.Repos = repos
+	return &Module{s, c}
 }

@@ -40,7 +40,7 @@ func (in *CreateInput) Validate() error {
 	if in.Status == "" {
 		in.Status = StatusRunning
 	}
-	if !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validStatus(in.Status) || in.DurationMs < 0 || in.ReworkRound < 0 {
+	if in.RepoID < 0 || !server.ValidRepoSegment(in.Owner) || !server.ValidRepoSegment(in.Repo) || in.Title == "" || !validStatus(in.Status) || in.DurationMs < 0 || in.ReworkRound < 0 {
 		return ErrInvalid
 	}
 	return nil
@@ -60,7 +60,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, err
 	if in.Role == "" {
 		in.Role = "executor"
 	}
-	item := &DispatchRun{ReworkRound: in.ReworkRound, PreferredAgent: in.PreferredAgent, ExcludeAgent: in.ExcludeAgent, ReviewVerdict: in.ReviewVerdict, MergeSHA: in.MergeSHA, Effort: in.Effort, RunnerID: in.RunnerID, Branch: in.Branch, PRNumber: in.PRNumber, PRURL: in.PRURL, Stage: in.Stage, Tier: in.Tier, Role: in.Role, Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	item := &DispatchRun{ReworkRound: in.ReworkRound, PreferredAgent: in.PreferredAgent, ExcludeAgent: in.ExcludeAgent, ReviewVerdict: in.ReviewVerdict, MergeSHA: in.MergeSHA, Effort: in.Effort, RunnerID: in.RunnerID, Branch: in.Branch, PRNumber: in.PRNumber, PRURL: in.PRURL, Stage: in.Stage, Tier: in.Tier, Role: in.Role, RepoID: in.RepoID, Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
 	item.UpdatedAt = now
 	if item.StartedAt.IsZero() {
 		item.StartedAt = now
@@ -75,7 +75,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, err
 }
 func (f *ListFilter) Validate() error {
 	f.Owner, f.Repo = normalize(f.Owner), normalize(f.Repo)
-	if !server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo) || f.IssueNumber < 0 || (f.Status != "" && !validStatus(f.Status)) {
+	if f.RepoID < 0 || f.RepoID == 0 && (!server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo)) || f.IssueNumber < 0 || (f.Status != "" && !validStatus(f.Status)) {
 		return ErrInvalid
 	}
 	return nil

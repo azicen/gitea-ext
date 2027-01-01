@@ -34,7 +34,7 @@ func (s *Service) transition(ctx context.Context, id int64, fn func(*DispatchRun
 	if err != nil {
 		return nil, err
 	}
-	lock, _ := s.quality.locks.LoadOrStore(run.Owner+"/"+run.Repo, new(sync.Mutex))
+	lock, _ := s.quality.locks.LoadOrStore(run.RepoID, new(sync.Mutex))
 	mu := lock.(*sync.Mutex)
 	mu.Lock()
 	defer mu.Unlock()
@@ -44,10 +44,11 @@ func (s *Service) transition(ctx context.Context, id int64, fn func(*DispatchRun
 	}
 	cfg := repo.RepoConfig{AutoMerge: true}
 	if s.quality.settings != nil {
-		st, e := s.quality.settings.GetRepoStatus(ctx, run.Owner, run.Repo)
+		st, e := s.quality.settings.Resolve(ctx, run.RepoID, run.Owner, run.Repo, gitea.AuthHeaders{})
 		if e != nil {
 			return nil, e
 		}
+		run.Owner, run.Repo = st.Owner, st.Repo
 		cfg = st.Config
 	}
 	if err = cfg.ValidatePolicy(); err != nil {
@@ -71,7 +72,7 @@ func (s *Service) transition(ctx context.Context, id int64, fn func(*DispatchRun
 }
 
 func followUp(run *DispatchRun, limit int, stage, feedback string) *CreateInput {
-	in := &CreateInput{Owner: run.Owner, Repo: run.Repo, Title: run.Title, Tier: run.Tier, IssueNumbers: run.IssueNumbers,
+	in := &CreateInput{RepoID: run.RepoID, Owner: run.Owner, Repo: run.Repo, Title: run.Title, Tier: run.Tier, IssueNumbers: run.IssueNumbers,
 		Status: StatusQueued, Branch: run.Branch, PRNumber: run.PRNumber, PRURL: run.PRURL, ReworkRound: run.ReworkRound, Stage: stage}
 	switch {
 	case stage == "reviewing":
