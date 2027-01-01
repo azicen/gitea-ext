@@ -62,6 +62,7 @@ flowchart LR
 ```
 
 关键兜底设计：
+- **提交信息与 PR 正文分工**：Agent 在结束输出中按约定提供 `COMMIT_MESSAGE: <type>: <摘要>` 与改动摘要；外层 Runner 校验合法后采用（缺失或超长/格式异常时自动回退到工单标题模板），并由外层确定性拼装 PR 正文的 `Closes #N` 与最终 Squash Merge 提交标题，既保留 Agent 总结能力又确保 100% 触发自动关单。
 - **幂等建 PR**：创建前先按分支名查询是否已有打开的 PR，已存在则直接复用其 `pr_number`。
 - **提 PR 不等于完成**：PR 提交后立即释放 Agent 槽位，但工单不提前标 `done`；只有 PR 真正合并后，由 Gitea 原生 `Closes #N` 自动关单并触发 Webhook 解锁下游，防止半成品提前放行下游任务。
 - **返工复用分支**：CI 失败或 Review 打回时，在同一分支追加 commit 推送，原 PR 自动更新，不产生孤儿 PR。

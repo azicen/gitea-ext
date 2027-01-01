@@ -54,3 +54,13 @@ type Publisher interface {
 func IsReadOnlyRole(role string) bool {
 	return role == "arbiter" || role == "reviewer" || role == "planner"
 }
+
+type differ interface {
+	DiffFromBase(context.Context, string, string, int) (string, error)
+}
+
+type rebaser interface {
+	RebaseOntoBase(context.Context, string, string) (bool, []string, error)
+	FinishRebase(context.Context, string) error
+	ForcePush(context.Context, string, string, string) error
+}

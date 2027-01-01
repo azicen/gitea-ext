@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type LocalProcessExecutor struct {
@@ -60,6 +62,14 @@ func (l *LocalProcessExecutor) git(ctx context.Context, dir, token string, args 
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.hooksPath=" + os.DevNull, "-c", "credential.helper=", "-c", "http.followRedirects=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(l.env(), "GIT_TERMINAL_PROMPT=0")
+	if args[len(args)-1] == "--continue" {
+		editor := "true"
+		if runtime.GOOS == "windows" {
+			// Git handles ":" internally, avoiding the MSYS true.exe dependency.
+			editor = ":"
+		}
+		cmd.Env = append(cmd.Env, "GIT_EDITOR="+editor)
+	}
 	if token != "" {
 		key := "http.extraHeader"
 		if l.GiteaBaseURL != "" {
@@ -107,10 +117,14 @@ func (l *LocalProcessExecutor) Prepare(ctx context.Context, s WorkSpec) (string,
 		return "", nil, e
 	}
 	// Bare clones have no default remote-tracking refspec.
-	if _, e = l.git(ctx, mirror, s.Token, "fetch", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*"); e != nil {
+	if _, e = l.git(ctx, mirror, s.Token, "fetch", "--prune", "origin", remoteRefs); e != nil {
 		return "", nil, e
 	}
-	if _, e = l.git(ctx, mirror, "", "worktree", "add", "-B", s.Branch, dir, "origin/"+s.BaseBranch); e != nil {
+	start := s.BaseBranch
+	if _, err := l.git(ctx, mirror, "", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+s.Branch); err == nil {
+		start = s.Branch
+	}
+	if _, e = l.git(ctx, mirror, "", "worktree", "add", "-B", s.Branch, dir, "origin/"+start); e != nil {
 		return "", nil, e
 	}
 	return dir, func() {
@@ -134,4 +148,70 @@ func (l *LocalProcessExecutor) CommitAndPush(ctx context.Context, dir, branch, m
 	}
 	_, e = l.git(ctx, dir, token, "push", "-u", "origin", "HEAD:refs/heads/"+branch)
 	return true, e
+}
+
+const remoteRefs = "+refs/heads/*:refs/remotes/origin/*"
+
+func (l *LocalProcessExecutor) DiffFromBase(ctx context.Context, dir, baseBranch string, maxBytes int) (string, error) {
+	diff, err := l.git(ctx, dir, "", "diff", "origin/"+baseBranch+"...HEAD")
+	if len(diff) <= maxBytes || err != nil {
+		return diff, err
+	}
+	const marker = "\n... (truncated)"
+	if maxBytes < len(marker) {
+		return marker[:max(0, maxBytes)], nil
+	}
+	n := maxBytes - len(marker)
+	for n > 0 && !utf8.RuneStart(diff[n]) {
+		n--
+	}
+	return diff[:n] + marker, nil
+}
+
+func (l *LocalProcessExecutor) rebase(ctx context.Context, dir, arg string) error {
+	_, err := l.git(ctx, dir, "", "-c", "user.name=gitea-ext-runner", "-c", "user.email=runner@example.invalid", "rebase", arg)
+	return err
+}
+
+func (l *LocalProcessExecutor) RebaseOntoBase(ctx context.Context, dir, baseBranch string) (bool, []string, error) {
+	err := l.rebase(ctx, dir, "origin/"+baseBranch)
+	if err == nil {
+		return true, nil, nil
+	}
+	files, e := l.git(ctx, dir, "", "diff", "--name-only", "--diff-filter=U")
+	if e == nil && files != "" {
+		return false, strings.Split(files, "\n"), nil
+	}
+	l.rebase(ctx, dir, "--abort")
+	return false, nil, err
+}
+
+func (l *LocalProcessExecutor) FinishRebase(ctx context.Context, dir string) error {
+	// A linked worktree has its own rebase state. The agent may have continued already.
+	gitDir, err := l.git(ctx, dir, "", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{"rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(gitDir, name)); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if _, err := l.git(ctx, dir, "", "add", "-A"); err != nil {
+			return err
+		}
+		return l.rebase(ctx, dir, "--continue")
+	}
+	status, err := l.git(ctx, dir, "", "status", "--porcelain")
+	if err == nil && status != "" {
+		return errors.New("unfinished rebase changes")
+	}
+	return err
+}
+
+func (l *LocalProcessExecutor) ForcePush(ctx context.Context, dir, branch, token string) error {
+	// Bare clones need a tracking refspec for the implicit lease.
+	_, err := l.git(ctx, dir, token, "-c", "remote.origin.fetch="+remoteRefs, "push", "--force-with-lease", "-u", "origin", "HEAD:refs/heads/"+branch)
+	return err
 }

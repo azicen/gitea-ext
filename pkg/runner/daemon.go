@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"time"
 )
@@ -204,6 +205,46 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 		instruction = "Read only. Return your assessment without modifying files."
 	}
 	prompt := fmt.Sprintf("Role: %s. %s If blocked, start with BLOCKED:\n%s/%s %v\n%s\n%s", v.Role, instruction, v.Owner, v.Repo, v.IssueNumbers, v.Title, v.PromptMD)
+
+	var rb rebaser
+	pushRebase := func(output string) payload {
+		stage = "pushing"
+		if !advance(stage) {
+			return nil
+		}
+		if rb.ForcePush(ctx, dir, branch, token) != nil {
+			return fail("Rebase push failed")
+		}
+		return payload{"status": "succeeded", "stage": "pr_open", "branch": branch, "pr_number": v.PRNumber, "pr_url": v.PRURL, "output_md": output}
+	}
+	switch v.Role {
+	case "executor":
+		if v.Stage == "rebasing" {
+			rb, _ = d.executor.(rebaser)
+			if rb == nil {
+				return fail("Rebasing unavailable")
+			}
+			clean, files, err := rb.RebaseOntoBase(ctx, dir, repo.DefaultBranch)
+			if err != nil {
+				return fail("Rebase failed")
+			}
+			if clean {
+				return pushRebase("Auto-rebased cleanly onto base branch")
+			}
+			prompt += "\nResolve all rebase conflicts, preserving intended changes on both sides. Leave staging, rebase --continue and pushing to the runner. Conflicted files:\n" + strings.Join(files, "\n")
+		} else {
+			prompt += "\nInclude a line \"COMMIT_MESSAGE: <type>: <concise summary>\" in your final response."
+		}
+	case "reviewer":
+		prompt += "\nStart your final response with either \"VERDICT: APPROVED\" or \"VERDICT: REQUEST_CHANGES\" on the first line, followed by concise Markdown review notes."
+		if source, ok := d.executor.(differ); ok {
+			diff, err := source.DiffFromBase(ctx, dir, repo.DefaultBranch, 64*1024)
+			if err != nil {
+				return fail("Review diff failed")
+			}
+			prompt += "\nDiff from base:\n" + diff
+		}
+	}
 	req := TaskRequest{v.ID, v.Owner, v.Repo, v.Role, dir, prompt, cmp.Or(v.ModelName, a.DefaultModel), cmp.Or(v.Effort, a.DefaultEffort), seconds(a.TimeoutSeconds), v.IssueNumbers}
 	run, stop := context.WithTimeout(ctx, req.Timeout)
 	var result TaskResult
@@ -234,6 +275,20 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 		return p
 	}
 	done := payload{"status": "succeeded", "stage": "done", "output_md": summary}
+	if v.Role == "reviewer" {
+		verdict, body := parseReviewVerdict(summary)
+		if d.control.SubmitReview(ctx, v.ID, verdict, body, true) != nil {
+			return fail("Review submission failed")
+		}
+		done["review_verdict"] = verdict
+		done["output_md"] = body
+	}
+	if rb != nil {
+		if rb.FinishRebase(ctx, dir) != nil {
+			return fail("Rebase resolution failed")
+		}
+		return pushRebase(summary)
+	}
 	if v.Role != "executor" {
 		return done
 	}
@@ -246,7 +301,7 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 		return fail("Publishing unavailable")
 	}
 	title := cmp.Or(v.Title, fmt.Sprintf("Dispatch #%d", v.ID))
-	changed, e := pub.CommitAndPush(ctx, dir, branch, title, token)
+	changed, e := pub.CommitAndPush(ctx, dir, branch, extractCommitMessage(summary, title), token)
 	if e != nil {
 		return fail("Commit or push failed")
 	}
@@ -277,4 +332,32 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 	done["pr_number"] = pr.Number
 	done["pr_url"] = pr.HTMLURL
 	return done
+}
+
+func extractCommitMessage(summary, fallback string) string {
+	for line := range strings.Lines(summary) {
+		key, msg, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok || !strings.EqualFold(key, "COMMIT_MESSAGE") {
+			continue
+		}
+		msg = strings.TrimSpace(msg)
+		if msg != "" && !strings.ContainsAny(msg, "\x00\r\n\u2028\u2029") && utf8.RuneCountInString(msg) <= 120 {
+			return msg
+		}
+		break
+	}
+	return fallback
+}
+
+func parseReviewVerdict(summary string) (string, string) {
+	first, body, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+	switch strings.TrimSpace(first) {
+	case "VERDICT: APPROVED":
+		if !strings.Contains(strings.ToUpper(body), "VERDICT:") {
+			return "approved", strings.TrimSpace(body)
+		}
+	case "VERDICT: REQUEST_CHANGES":
+		return "changes_requested", strings.TrimSpace(body)
+	}
+	return "changes_requested", strings.TrimSpace(summary)
 }

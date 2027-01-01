@@ -69,3 +69,11 @@ func (c *ControlClient) HeartbeatDispatch(ctx context.Context, id int64, runner,
 func (c *ControlClient) UpdateDispatch(ctx context.Context, id int64, patch payload) error {
 	return c.call(ctx, "PATCH", fmt.Sprintf("/dispatches/%d", id), patch, nil)
 }
+
+func (c *ControlClient) SubmitReview(ctx context.Context, id int64, verdict, summaryMD string, postGiteaReview bool) error {
+	return c.call(ctx, "POST", fmt.Sprintf("/dispatches/%d/review", id), payload{"verdict": verdict, "summary_md": summaryMD, "post_gitea_review": postGiteaReview}, nil)
+}
+
+func (c *ControlClient) ReportCI(ctx context.Context, id int64, state, logExcerpt string) error {
+	return c.call(ctx, "POST", fmt.Sprintf("/dispatches/%d/ci", id), payload{"state": state, "log_excerpt": logExcerpt}, nil)
+}

@@ -66,7 +66,10 @@ type fakeExecutor struct{ push, clean bool }
 func (f *fakeExecutor) Prepare(context.Context, WorkSpec) (string, func(), error) {
 	return "dir", func() { f.clean = true }, nil
 }
-func (f *fakeExecutor) Run(context.Context, string, CommandSpec) (RunOutput, error) {
+func (f *fakeExecutor) Run(_ context.Context, _ string, cmd CommandSpec) (RunOutput, error) {
+	if strings.Contains(cmd.Stdin, "Role: reviewer") {
+		return RunOutput{Stdout: "VERDICT: APPROVED\nassessment"}, nil
+	}
 	return RunOutput{Stdout: "assessment"}, nil
 }
 func (f *fakeExecutor) CommitAndPush(context.Context, string, string, string, string) (bool, error) {
@@ -74,19 +77,19 @@ func (f *fakeExecutor) CommitAndPush(context.Context, string, string, string, st
 	return true, nil
 }
 func TestDaemon(t *testing.T) {
-	for _, scenario := range []string{"create", "reuse", "arbiter"} {
+	for _, scenario := range []string{"create", "reuse", "arbiter", "reviewer"} {
 		t.Run(scenario, func(t *testing.T) {
 			token := rand.Text()
 			t.Setenv("RUNNER_TOKEN", token)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			role := "executor"
-			if scenario == "arbiter" {
+			if IsReadOnlyRole(scenario) {
 				role = scenario
 			}
 			var registered, claimed bool
 			var posts, gets int
-			var patch payload
+			var patch, review payload
 			const branch = "agent/test/issue-8"
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				path := strings.TrimPrefix(r.URL.Path, "/api/v1")
@@ -125,6 +128,10 @@ func TestDaemon(t *testing.T) {
 					}
 					enc.Encode(payload{"number": 9, "html_url": "link"})
 				case "POST /dispatches/1/heartbeat":
+				case "POST /dispatches/1/review":
+					if r.URL.Path != "/api/v1/dispatches/1/review" || json.NewDecoder(r.Body).Decode(&review) != nil {
+						t.Error("bad review")
+					}
 				case "PATCH /dispatches/1":
 					if json.NewDecoder(r.Body).Decode(&patch) != nil {
 						t.Error("bad patch")
@@ -145,7 +152,10 @@ func TestDaemon(t *testing.T) {
 			if e != nil || !f.clean || patch["status"] != "succeeded" || patch["output_md"] != "assessment" {
 				t.Fatal(e, patch)
 			}
-			if role == "arbiter" {
+			if role == "reviewer" && (review["verdict"] != "approved" || review["summary_md"] != "assessment" || review["post_gitea_review"] != true || patch["review_verdict"] != "approved") {
+				t.Fatal(review, patch)
+			}
+			if IsReadOnlyRole(role) {
 				if f.push || gets+posts != 0 || patch["stage"] != "done" {
 					t.Fatal("read only")
 				}
@@ -166,11 +176,7 @@ func TestWorktree(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	gitPath, e := exec.LookPath("git")
-	if e != nil {
-		t.Fatal(e)
-	}
-	srv := httptest.NewServer(&cgi.Handler{Path: gitPath, Args: []string{"http-backend"}, Env: []string{"GIT_HTTP_EXPORT_ALL=1", "GIT_PROJECT_ROOT=" + filepath.ToSlash(src), "REMOTE_USER=test"}})
+	srv := gitServer(t, src)
 	defer srv.Close()
 	for i := range 2 {
 		s := WorkSpec{Owner: "a", Repo: "b", Branch: "topic", BaseBranch: "main", CloneURL: srv.URL + "/.git", DispatchID: int64(i + 1)}
@@ -181,6 +187,11 @@ func TestWorktree(t *testing.T) {
 		if i == 0 {
 			if e = os.WriteFile(filepath.Join(dir, "file"), []byte("content"), 0600); e != nil {
 				t.Fatal(e)
+			}
+		}
+		if i == 1 {
+			if data, err := os.ReadFile(filepath.Join(dir, "file")); err != nil || string(data) != "content" {
+				t.Fatal("missing topic change", err)
 			}
 		}
 		changed, e := l.CommitAndPush(ctx, dir, s.Branch, "change", "")
@@ -198,4 +209,75 @@ func TestConfig(t *testing.T) {
 	if e != nil || len(c.Agents) != 6 || c.GiteaBaseURL != "https://git.example.com" || c.Agents[0].TimeoutSeconds != 900 || c.LeaseSeconds != 120 {
 		t.Fatal("config defaults", e)
 	}
+}
+
+func TestExtractCommitMessage(t *testing.T) {
+	for input, want := range map[string]string{"notes\ncommit_message: fix: retry  \nmore": "fix: retry", "notes": "title", "COMMIT_MESSAGE: ": "title", "COMMIT_MESSAGE: " + strings.Repeat("x", 121): "title", "COMMIT_MESSAGE: a\rb": "title"} {
+		if got := extractCommitMessage(input, "title"); got != want {
+			t.Errorf("%q: got %q", input, got)
+		}
+	}
+}
+
+func TestParseReviewVerdict(t *testing.T) {
+	for input, want := range map[string]string{"VERDICT: APPROVED": "approved", "VERDICT: REQUEST_CHANGES": "changes_requested", "maybe": "changes_requested", "VERDICT: APPROVED?": "changes_requested"} {
+		if got, body := parseReviewVerdict(input + "\nnotes"); got != want || !strings.HasSuffix(body, "notes") {
+			t.Errorf("%q: %q %q", input, got, body)
+		}
+	}
+}
+
+func TestRebaseConflict(t *testing.T) {
+	ctx := t.Context()
+	l := LocalProcessExecutor{WorkRoot: t.TempDir()}
+	src := t.TempDir()
+	git := func(args ...string) {
+		if _, err := l.git(ctx, src, "", args...); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+	git("init", "-b", "main")
+	git("config", "user.name", "test")
+	git("config", "user.email", "test@example.invalid")
+	git("commit", "--allow-empty", "-m", "initial")
+	write := func(dir, value string) {
+		if err := os.WriteFile(filepath.Join(dir, "file"), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("checkout", "-b", "topic")
+	write(src, "topic")
+	git("add", "file")
+	git("commit", "-m", "topic")
+	git("checkout", "main")
+	write(src, "base")
+	git("add", "file")
+	git("commit", "-m", "base")
+	srv := gitServer(t, src)
+	defer srv.Close()
+	dir, cleanup, err := l.Prepare(ctx, WorkSpec{Owner: "a", Repo: "b", Branch: "topic", BaseBranch: "main", CloneURL: srv.URL + "/.git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if clean, files, err := l.RebaseOntoBase(ctx, dir, "main"); err != nil || clean || strings.Join(files, ",") != "file" {
+		t.Fatal(clean, files, err)
+	}
+	write(dir, "resolved")
+	if err := l.FinishRebase(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.ForcePush(ctx, dir, "topic", ""); err != nil {
+		t.Fatal(err)
+	}
+	git("merge-base", "--is-ancestor", "main", "topic")
+}
+
+func gitServer(t *testing.T, src string) *httptest.Server {
+	t.Helper()
+	gitPath, e := exec.LookPath("git")
+	if e != nil {
+		t.Fatal(e)
+	}
+	return httptest.NewServer(&cgi.Handler{Path: gitPath, Args: []string{"http-backend"}, Env: []string{"GIT_HTTP_EXPORT_ALL=1", "GIT_PROJECT_ROOT=" + filepath.ToSlash(src), "REMOTE_USER=test"}})
 }
