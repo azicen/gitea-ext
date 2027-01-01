@@ -119,17 +119,36 @@ func TestRunnerAPI(t *testing.T) {
 }
 
 func TestListUsers(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.RequestURI() != "/api/v1/users/search?limit=100" {
-			t.Error(r.URL)
+	t.Run("admin includes bots first", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" || r.URL.RequestURI() != "/api/v1/admin/users?limit=100" {
+				t.Error(r.URL)
+			}
+			w.Write([]byte(`[{"username":"a","full_name":"A","id":1,"type":"User"},{"login":"z","type":"Bot"}]`))
+		}))
+		defer srv.Close()
+		u, err := NewClient(srv.URL, srv.URL, "").ListUsers(t.Context(), AuthHeaders{})
+		if err != nil || len(u) != 2 || u[0].Username != "z" || u[0].Type != "Bot" || u[1].Username != "a" || u[1].ID != 1 {
+			t.Fatal(u, err)
 		}
-		w.Write([]byte(`{"ok":true,"data":[{"login":"z"},{"username":"a","login":"b","full_name":"A","id":1}]}`))
-	}))
-	defer srv.Close()
-	u, err := NewClient(srv.URL, srv.URL, "").ListUsers(t.Context(), AuthHeaders{})
-	if err != nil || len(u) != 2 || u[0].Username != "a" || u[0].FullName != "A" || u[0].ID != 1 || u[1].Username != "z" {
-		t.Fatal(u, err)
-	}
+	})
+	t.Run("fallback to users search", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.RequestURI() {
+			case "/api/v1/admin/users?limit=100":
+				w.WriteHeader(http.StatusForbidden)
+			case "/api/v1/users/search?limit=100":
+				w.Write([]byte(`{"ok":true,"data":[{"login":"z"},{"username":"a","login":"b","full_name":"A","id":1}]}`))
+			default:
+				t.Error(r.URL)
+			}
+		}))
+		defer srv.Close()
+		u, err := NewClient(srv.URL, srv.URL, "").ListUsers(t.Context(), AuthHeaders{})
+		if err != nil || len(u) != 2 || u[0].Username != "a" || u[0].FullName != "A" || u[0].ID != 1 || u[1].Username != "z" {
+			t.Fatal(u, err)
+		}
+	})
 }
 
 func TestPullRequestQuality(t *testing.T) {
