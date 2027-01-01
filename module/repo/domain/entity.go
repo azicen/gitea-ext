@@ -46,5 +46,8 @@ func DefaultManagedLabels() []gitea.CreateLabelOption {
 		{Name: "status/ready", Color: "#0d9488", Description: "前置已完成，可立即执行（由 gitea-ext 自动维护）", Exclusive: true},
 		{Name: "status/blocked", Color: "#cf222e", Description: "任务已阻塞（由 gitea-ext 自动维护）", Exclusive: true},
 		{Name: "status/todo", Color: "#6e7781", Description: "等待前置任务完成（由 gitea-ext 自动维护）", Exclusive: true},
+		{Name: "tier/simple", Color: "#2da44e", Description: "任务难度：简单（由 gitea-ext 自动维护）", Exclusive: true},
+		{Name: "tier/medium", Color: "#0969da", Description: "任务难度：中等（由 gitea-ext 自动维护）", Exclusive: true},
+		{Name: "tier/hard", Color: "#8250df", Description: "任务难度：困难（由 gitea-ext 自动维护）", Exclusive: true},
 	}
 }

@@ -3,13 +3,33 @@ package domain
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
 
 var ErrSlotBusy = errors.New("slot busy")
 
+func ValidTier(t string) bool { return t == "simple" || t == "medium" || t == "hard" }
+
+func normalizeTiers(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return []string{"simple", "medium", "hard"}, nil
+	}
+	var tiers []string
+	for _, t := range values {
+		if !ValidTier(t) {
+			return nil, ErrInvalid
+		}
+		if !slices.Contains(tiers, t) {
+			tiers = append(tiers, t)
+		}
+	}
+	return tiers, nil
+}
+
 type AgentSlot struct {
+	Tiers            []string  `json:"tiers"`
 	GiteaUsername    string    `json:"gitea_username"`
 	Name             string    `json:"name"`
 	Roles            []string  `json:"roles"`
@@ -26,6 +46,7 @@ type AgentSlot struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 type RunnerCapability struct {
+	Tiers            []string `json:"tiers,omitempty"`
 	Agent            string   `json:"agent"`
 	Roles            []string `json:"roles"`
 	MaxConcurrency   int      `json:"max_concurrency"`
@@ -54,6 +75,11 @@ func (s *Service) RegisterRunner(ctx context.Context, id string, caps []RunnerCa
 		if strings.TrimSpace(c.Agent) == "" || c.MaxConcurrency < 0 {
 			return ErrInvalid
 		}
+		tiers, err := normalizeTiers(c.Tiers)
+		if err != nil {
+			return err
+		}
+		caps[i].Tiers = tiers
 		if c.MaxConcurrency == 0 {
 			caps[i].MaxConcurrency = 1
 		}
@@ -74,6 +100,11 @@ func (s *Service) UpsertSlot(ctx context.Context, v AgentSlot) error {
 	if strings.TrimSpace(v.Name) == "" || v.MaxConcurrency < 1 || len(v.Roles) == 0 {
 		return ErrInvalid
 	}
+	tiers, err := normalizeTiers(v.Tiers)
+	if err != nil {
+		return err
+	}
+	v.Tiers = tiers
 	v.GiteaUsername = strings.TrimSpace(v.GiteaUsername)
 	return s.repo.UpsertSlot(ctx, v)
 }

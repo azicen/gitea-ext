@@ -18,7 +18,7 @@ import (
 
 func TestManagedRepos(t *testing.T) {
 	want := DefaultManagedLabels()
-	if len(want) != 5 {
+	if len(want) != 8 {
 		t.Fatal(want)
 	}
 	var labels []gitea.Label
@@ -109,7 +109,7 @@ func TestManagedRepos(t *testing.T) {
 			t.Fatal(issues[i])
 		}
 	}
-	if created != 5 || len(labels) != 5 {
+	if created != 8 || len(labels) != 8 {
 		t.Fatal(created, labels)
 	}
 	run := func(force bool) ReconcileResult {
@@ -259,7 +259,7 @@ func TestDatabaseSwitches(t *testing.T) {
 	cfg.EnableLabelGuard = true
 	save()
 	created, _, _, e := s.ReconcileAllManagedRepos(ctx)
-	if e != nil || created != 5 || g.reads != 2 {
+	if e != nil || created != 8 || g.reads != 2 {
 		t.Fatal(created, g.reads, e)
 	}
 }

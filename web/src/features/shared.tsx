@@ -62,6 +62,9 @@ export function numbers(value:string) {
 }
 
 const labelNames = new Map([
+  ["tier/simple", "难度 / 简单"],
+  ["tier/medium", "难度 / 中等"],
+  ["tier/hard", "难度 / 困难"],
   ["status/done", "状态 / 已完成"],
   ["status/doing", "状态 / 进行中"],
   ["status/ready", "状态 / 可执行"],
@@ -81,6 +84,12 @@ const roleNames = new Map([
   ["reviewer", "审查者"],
   ["planner", "规划者"],
 ]);
+
+const tierNames = new Map([["simple","简单"],["medium","中等"],["hard","困难"]]);
+
+export function formatTier(tier: string): string {
+  return tierNames.get(tier) ?? tier;
+}
 
 export function formatRole(role: string): string {
   return roleNames.get(role.trim().toLowerCase()) ?? role;

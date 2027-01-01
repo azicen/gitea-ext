@@ -30,7 +30,7 @@ INSERT INTO repo_configs(owner,repo,enabled) VALUES ('alice','demo',1);`)
 	previous := slog.Default()
 	defer slog.SetDefault(previous)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	for _, count := range []string{`"count":4}`, `"count":0}`} {
+	for _, count := range []string{`"count":5}`, `"count":0}`} {
 		logs.Reset()
 		if err := Up(t.Context(), db); err != nil {
 			t.Fatal(err)

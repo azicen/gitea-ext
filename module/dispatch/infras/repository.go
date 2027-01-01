@@ -83,6 +83,9 @@ func (r *Repository) Get(ctx context.Context, id int64) (*domain.DispatchRun, er
 }
 func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput, now time.Time) error {
 	values := map[string]any{}
+	if in.Tier != nil {
+		values["tier"] = *in.Tier
+	}
 	if in.Effort != nil {
 		values["effort"] = *in.Effort
 	}

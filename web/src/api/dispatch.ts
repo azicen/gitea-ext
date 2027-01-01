@@ -3,7 +3,7 @@ import {apiRequest,list,write,type Repository} from "./client";
 export type DispatchStatus = "queued" | "running" | "succeeded" | "failed" | "blocked";
 export type DispatchRun = Repository & {
   id:number; run_key:string; title:string; agent_name:string; model_name:string;
-  role:string; effort:string; runner_id:string; branch:string; pr_number:number; pr_url:string; stage:string; lease_expires_at:string|null;
+  tier?:string; role:string; effort:string; runner_id:string; branch:string; pr_number:number; pr_url:string; stage:string; lease_expires_at:string|null;
   status:DispatchStatus; prompt_md:string; output_md:string; duration_ms:number;
   issue_numbers:number[]; started_at:string; finished_at:string|null;
   created_at:string; updated_at:string;
@@ -23,16 +23,16 @@ export const fetchGiteaUsers=()=>list<GiteaUser>("api/v1/gitea/users",{}).catch(
 export type AgentSlot = {
   available_models?:string[];
   available_efforts?:string[];
-  name:string; gitea_username:string; roles:string[]; max_concurrency:number; enabled:boolean;
+  name:string; gitea_username:string; roles:string[]; tiers:string[]; max_concurrency:number; enabled:boolean;
   default_model:string; default_effort:string; priority:number;
   occupied:number; free:number; online_runners:number; updated_at:string;
 };
-export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"|"available_models"|"available_efforts"> & {agent:string};
+export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"|"available_models"|"available_efforts"> & {agent:string; tiers?:string[]};
 export type AgentRunner = {
   runner_id:string; online:boolean; last_heartbeat_at:string; capabilities:RunnerCapability[];
 };
 export const fetchRunners=()=>list<AgentRunner>("api/v1/runners",{});
 export const fetchSlots=()=>list<AgentSlot>("api/v1/slots",{});
 export const saveSlot=(name:string,patch:Partial<Pick<AgentSlot,
-  "gitea_username"|"roles"|"max_concurrency"|"enabled"|"default_model"|"default_effort"|"priority">>)=>
+  "gitea_username"|"tiers"|"roles"|"max_concurrency"|"enabled"|"default_model"|"default_effort"|"priority">>)=>
   write<AgentSlot>("api/v1/slots/"+encodeURIComponent(name),patch,"PUT");

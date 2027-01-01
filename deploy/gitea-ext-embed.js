@@ -385,12 +385,17 @@
     }
   }
 
-  const SCOPE_LABELS = new Map([
+  const STATUS_LABELS = new Map([
     ["done", "已完成"],
     ["doing", "进行中"],
     ["ready", "可执行"],
     ["blocked", "阻塞"],
     ["todo", "待办"],
+  ]);
+
+  const scopes = new Map([
+    ["status", { title: "状态", labels: STATUS_LABELS }],
+    ["tier", { title: "难度", labels: new Map([["simple", "简单"], ["medium", "中等"], ["hard", "困难"]]) }],
   ]);
 
   function translateScopedLabels(root) {
@@ -404,18 +409,20 @@
         const left = el.querySelector(".scope-left");
         const right = el.querySelector(".scope-right");
         if (!left || !right || left.childElementCount || right.childElementCount) continue;
-        if (left.textContent.trim().toLowerCase() !== "status") continue;
-        const value = SCOPE_LABELS.get(right.textContent.trim().toLowerCase());
+        const scope = scopes.get(left.textContent.trim().toLowerCase());
+        const value = scope?.labels.get(right.textContent.trim().toLowerCase());
         if (!value) continue;
-        left.textContent = "状态";
+        left.textContent = scope.title;
         right.textContent = value;
       } else {
         if (el.closest(".scope-parent") || el.childElementCount) continue;
         const name = el.textContent.trim().toLowerCase();
-        if (!name.startsWith("status:")) continue;
-        const value = SCOPE_LABELS.get(name.slice(7));
+        const match = name.match(/^(\w+)\s*[:/]\s*(\w+)$/);
+        if (!match) continue;
+        const scope = scopes.get(match[1]);
+        const value = scope?.labels.get(match[2]);
         if (!value) continue;
-        el.textContent = "状态 / " + value;
+        el.textContent = scope.title + " / " + value;
       }
       el.dataset.giteaExtTranslated = "1";
     }

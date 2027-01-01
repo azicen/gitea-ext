@@ -17,6 +17,7 @@ const (
 )
 
 type UpdateInput struct {
+	Tier      *string `json:"tier"`
 	Effort    *string `json:"effort"`
 	RunnerID  *string `json:"runner_id"`
 	Branch    *string `json:"branch"`
@@ -39,6 +40,7 @@ type DispatchRun struct {
 	PRNumber       int64      `json:"pr_number"`
 	PRURL          string     `json:"pr_url"`
 	Stage          string     `json:"stage"`
+	Tier           string     `json:"tier"`
 	Role           string     `json:"role"`
 
 	ID           int64      `json:"id"`
@@ -65,6 +67,7 @@ type CreateInput struct {
 	PRNumber int64  `json:"pr_number"`
 	PRURL    string `json:"pr_url"`
 	Stage    string `json:"stage"`
+	Tier     string `json:"tier"`
 	Role     string `json:"role"`
 
 	Owner        string     `json:"owner"`

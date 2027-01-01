@@ -3,6 +3,7 @@ package runner
 import (
 	"encoding/json"
 	"errors"
+	"gitea-ext/module/dispatch/domain"
 	"net/url"
 	"os"
 	"regexp"
@@ -21,6 +22,7 @@ type Config struct {
 	Agents                   []AgentConfig `json:"agents"`
 }
 type AgentConfig struct {
+	Tiers            []string `json:"tiers,omitempty"`
 	Name             string   `json:"name"`
 	Adapter          string   `json:"adapter"`
 	Roles            []string `json:"roles"`
@@ -88,6 +90,11 @@ func (c *Config) defaults() error {
 		a := &c.Agents[i]
 		if len(a.Roles) == 0 {
 			a.Roles = []string{"executor"}
+		}
+		for _, tier := range a.Tiers {
+			if !domain.ValidTier(tier) {
+				return errors.New("invalid tier")
+			}
 		}
 		for _, role := range a.Roles {
 			if role != "executor" && !IsReadOnlyRole(role) {

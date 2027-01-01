@@ -1,4 +1,4 @@
-import {formatRole,type PageProps} from "../shared";
+import {formatTier,formatRole,type PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
 import {ApiError} from "../../api/client";
 import {fetchGiteaUsers,type GiteaUser,fetchRunners,fetchSlots,saveSlot,type AgentRunner,type AgentSlot} from "../../api/dispatch";
@@ -66,6 +66,13 @@ function Settings({slot,users}:{slot?:AgentSlot;users:GiteaUser[]}) {
         </label>)}
       </div>
     </div>}
+    {slot && <div className="role-group">
+      <span className="role-label">承接难度</span>
+      {["simple","medium","hard"].map(tier=><label className="role-pill" key={tier}>
+        <input type="checkbox" name="tiers" value={tier} defaultChecked={slot.tiers.includes(tier)}/>
+        <span>{formatTier(tier)}</span>
+      </label>)}
+    </div>}
   </>;
 }
 
@@ -119,6 +126,8 @@ export function RunnersPage(_props:PageProps) {
     const field=(key:string)=>String(values.get(key)??"").trim();
     const name=slot?.name??field("name");
     if(!slot && data?.slots.some(s=>s.name===name))return setMessage("智能体已存在，请在下方编辑");
+    const tiers=values.getAll("tiers").map(String);
+    if(slot && !tiers.length)return setMessage("请至少选择一项承接难度");
     const roles=values.getAll("roles").map(String);
     if(slot && !roles.length)return setMessage("请至少选择一个角色");
     setSaving(true);
@@ -126,7 +135,7 @@ export function RunnersPage(_props:PageProps) {
     try {
       await saveSlot(name,{
         gitea_username:field("gitea_username"),default_model:field("default_model"),default_effort:field("default_effort"),
-        ...(slot && {roles,enabled:slot.enabled,priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))})
+        ...(slot && {roles,tiers,enabled:slot.enabled,priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))})
       });
       if(!slot)setFormKey(k=>k+1);
       else setEditing(null);
@@ -195,6 +204,7 @@ export function RunnersPage(_props:PageProps) {
               </div>
             </div>
             {!isEditing ? <div className="slot-meta">
+              <div className="slot-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
               <div className="slot-meta-item"><small>Gitea 绑定账号</small><span>{s.gitea_username ? "@"+s.gitea_username : "未绑定"}</span></div>
               <div className="slot-meta-item"><small>默认模型</small><span>{s.default_model || "未设置"}</span></div>
               <div className="slot-meta-item"><small>默认强度</small><span>{s.default_effort || "未设置"}</span></div>

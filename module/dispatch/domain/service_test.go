@@ -150,3 +150,52 @@ func TestSlotClaims(t *testing.T) {
 		t.Fatal(after, e)
 	}
 }
+
+func TestTierRouting(t *testing.T) {
+	for _, tc := range []struct {
+		tier, wantTier, wantAgent string
+		priority                  int
+	}{
+		{"hard", "hard", "b", 0},
+		{"medium", "medium", "b", 10},
+		{"", "medium", "a", 0},
+	} {
+		t.Run(tc.wantTier+"-"+tc.wantAgent, func(t *testing.T) {
+			db, err := gorm.Open(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gorm.Close(db)
+			ctx := t.Context()
+			s := domain.NewService(infras.NewRepository(db))
+			if err := s.RegisterRunner(ctx, "r", []domain.RunnerCapability{{Agent: "a", Tiers: []string{"simple", "medium"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.UpsertSlot(ctx, domain.AgentSlot{Name: "b", Enabled: true, Roles: []string{"executor"}, MaxConcurrency: 1, Tiers: []string{"medium", "hard", "medium"}, Priority: tc.priority}); err != nil {
+				t.Fatal(err)
+			}
+			slots, err := s.ListSlots(ctx)
+			if err != nil || len(slots) != 2 || len(slots[0].Tiers) != 2 || len(slots[1].Tiers) != 2 {
+				t.Fatal(slots, err)
+			}
+			_, err = s.Create(ctx, domain.CreateInput{Owner: "alice", Repo: "demo", Title: "task", Status: "queued", Tier: tc.tier})
+			if err != nil {
+				t.Fatal(err)
+			}
+			claim := domain.ClaimInput{RunnerID: "r", Agents: []string{"a"}}
+			if tc.tier == "hard" {
+				if v, err := s.ClaimDispatch(ctx, claim); err != nil || v != nil {
+					t.Fatal(v, err)
+				}
+			}
+			claim.Agents = []string{"a", "b"}
+			if tc.tier == "" {
+				slices.Reverse(claim.Agents)
+			}
+			v, err := s.ClaimDispatch(ctx, claim)
+			if err != nil || v == nil || v.AgentName != tc.wantAgent || v.Tier != tc.wantTier {
+				t.Fatal(v, err)
+			}
+		})
+	}
+}
