@@ -41,7 +41,7 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
   const step=(delta:number)=>setCount(String(Math.max(1,(Number(count)||0)+delta)));
   return <>
     <div className="agent-fields">
-      {!agent && <label><span>智能体名称</span><input name="name" value={name} onChange={e=>setName(e.target.value)} required pattern=".*\S.*" placeholder="例如 agent-codex"/></label>}
+      {!agent && <label><span>智能体名称</span><input name="name" value={name} onChange={e=>setName(e.target.value)} required pattern=".*\S.*" placeholder="例如 gpt"/></label>}
       <label><span>Gitea 账号</span>{users.length ? <select name="gitea_username" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}>
         <option value="">未绑定</option>
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
@@ -177,10 +177,10 @@ export function RunnersPage(_props:PageProps) {
     {!data && !error && <p className="muted">加载中…</p>}
     <section>
       <div className="section-head">
-        <h3>已注册运行器与可用 Harness</h3>
+        <h3>已注册运行器</h3>
         <span className="muted">{data?.runners.filter(r=>r.online).length??0} / {data?.runners.length??0} 在线</span>
       </div>
-      {data?.runners.length===0 && <p className="muted">暂无运行器。配置服务地址、Runner 令牌和 Harness后，启动 <code>gitea-ext-runner</code> 即可自动注册。</p>}
+      {data?.runners.length===0 && <p className="muted">暂无运行器。配置服务地址、Runner 令牌和 Harness 后，启动 <code>gitea-ext-runner</code> 即可自动注册。</p>}
       <div className="runner-list">
         {data?.runners.map(r=><div className="runner-card" key={r.runner_id}>
           <div className="runner-card-top">
@@ -193,9 +193,20 @@ export function RunnersPage(_props:PageProps) {
           </div>
         </div>)}
       </div>
-      <div className="runner-list">
-        {data?.harnesses.map(h=><div className="runner-card" key={h.name}>
-          <strong>{h.name}</strong> · {h.adapter} · 在线运行器 {h.online_runners} · 可用模型 {h.available_models?.length??0} · 空闲 {h.free}/{h.total_capacity}
+    </section>
+    <section>
+      <div className="section-head">
+        <h3>可用 Harness</h3>
+        <span className="muted">共 {data?.harnesses.length??0} 个</span>
+      </div>
+      {data?.harnesses.length===0 && <p className="muted">暂无在线 Harness，启动运行器后将自动上报。</p>}
+      <div className="harness-grid">
+        {data?.harnesses.map(h=><div className="harness-card" key={h.name}>
+          <div className="harness-card-top">
+            <strong>{h.name}</strong>
+            <span className="chip">{h.adapter}</span>
+          </div>
+          <div className="muted">{h.available_models?.length??0} 个模型 · 空闲 {h.free}/{h.total_capacity}</div>
         </div>)}
       </div>
     </section>
