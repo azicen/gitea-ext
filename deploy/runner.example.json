@@ -21,6 +21,17 @@
       "gitea_token_env": "GITEA_TOKEN_CLAUDE"
     },
     {
+      "name": "agent-opencode",
+      "adapter": "opencode",
+      "default_model": "anthropic/claude-sonnet-5-5",
+      "default_effort": "high",
+      "roles": [
+        "executor",
+        "reviewer"
+      ],
+      "gitea_token_env": "GITEA_TOKEN_OPENCODE"
+    },
+    {
       "name": "agent-kimi",
       "adapter": "command",
       "roles": [
