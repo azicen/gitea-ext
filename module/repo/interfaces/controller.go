@@ -62,9 +62,7 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 		fail(w, code, err.Error())
 		return
 	}
-	v := strings.ToLower(strings.TrimSpace(q.Get("refresh")))
-	refresh := v == "1" || v == "true" || v == "yes"
-	st, e := c.s.GetRepoStatus(r.Context(), o, n, refresh, auth(r))
+	st, e := c.s.GetRepoStatus(r.Context(), o, n)
 	if e != nil {
 		fail(w, server.MapGiteaStatus(e), "repository status failed")
 		return
@@ -72,11 +70,11 @@ func (c *Controller) status(w http.ResponseWriter, r *http.Request) {
 	if st.Enabled && st.Config.EnableLabelGuard && c.token {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		if _, e = c.s.ReconcileStatus(ctx, st, refresh, auth(r)); e != nil {
+		if _, e = c.s.ReconcileStatus(ctx, st, false, auth(r)); e != nil {
 			log.Printf("status reconciliation: %v", e)
 		}
 	}
-	server.WriteJSON(w, 200, map[string]any{"enabled": st.Enabled, "topic": st.Topic, "config": st.Config, "source": st.Source})
+	server.WriteJSON(w, 200, map[string]any{"enabled": st.Enabled, "config": st.Config})
 }
 
 func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +92,7 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, server.MapGiteaStatus(e), "仓库查询失败")
 		return
 	}
-	server.WriteJSON(w, 200, map[string]any{"topic": c.s.ManagedTopic(), "items": items})
+	server.WriteJSON(w, 200, map[string]any{"items": items})
 }
 
 func (c *Controller) write(w http.ResponseWriter, r *http.Request) {

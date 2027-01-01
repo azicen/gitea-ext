@@ -12,7 +12,6 @@ export type Repo = {
   repo: string;
   full_name: string;
   enabled: boolean;
-  source: "db" | "topic" | "default";
   config: Settings;
 };
 type Result = { enabled: boolean; skipped: boolean; created: number; updated: number };
@@ -24,11 +23,11 @@ function request<T>(suffix="", options?:RequestInit) {
   return apiRequest<T>("api/v1/admin/repos"+suffix, options);
 }
 
-export const fetchRepoStatus = (owner:string,repo:string,refresh=false) =>
-  apiRequest<Pick<Repo,"enabled"|"source"|"config"> & {topic:string}>(
-    "api/v1/repo-status?" + new URLSearchParams({owner,repo,...(refresh?{refresh:"1"}:{})}));
+export const fetchRepoStatus = (owner:string,repo:string) =>
+  apiRequest<Pick<Repo,"enabled"|"config">>(
+    "api/v1/repo-status?" + new URLSearchParams({owner,repo}));
 
-export const fetchAdminRepos = () => request<{ topic: string; items: Repo[] }>();
+export const fetchAdminRepos = () => request<{ items: Repo[] }>();
 export const saveRepoConfig = (owner: string, repo: string, config: Settings) =>
   request<{ item: Repo; reconcile: Result; reconcile_error?: string }>(path(owner, repo), {
     method: "PUT",

@@ -423,21 +423,7 @@ func repoPath(owner, repo string) string {
 	return "/api/v1/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
 }
 
-func (c *Client) ListRepoTopics(ctx context.Context, owner, repo string, auth AuthHeaders) ([]string, error) {
-	var result struct{ Topics []string }
-	err := c.getJSON(ctx, repoPath(owner, repo)+"/topics", auth, &result)
-	return result.Topics, err
-}
-
-func (c *Client) SearchReposByTopic(ctx context.Context, topic string, auth AuthHeaders) ([]RepoRef, error) {
-	return c.searchRepos(ctx, "topic=true&q="+url.QueryEscape(topic)+"&", auth)
-}
-
 func (c *Client) ListAccessibleRepos(ctx context.Context, auth AuthHeaders) ([]RepoRef, error) {
-	return c.searchRepos(ctx, "", auth)
-}
-
-func (c *Client) searchRepos(ctx context.Context, filter string, auth AuthHeaders) ([]RepoRef, error) {
 	seen := map[string]bool{}
 	var repos []RepoRef
 	for page := 1; ; page++ {
@@ -449,7 +435,7 @@ func (c *Client) searchRepos(ctx context.Context, filter string, auth AuthHeader
 				Owner    struct{ Login, Username string }
 			}
 		}
-		path := fmt.Sprintf("/api/v1/repos/search?%slimit=%d&page=%d", filter, defaultPageSize, page)
+		path := fmt.Sprintf("/api/v1/repos/search?limit=%d&page=%d", defaultPageSize, page)
 		if err := c.getJSON(ctx, path, auth, &result); err != nil {
 			return nil, err
 		}

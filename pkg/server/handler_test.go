@@ -235,28 +235,7 @@ func TestHandlers(t *testing.T) {
 }
 
 func TestRepoStatus(t *testing.T) {
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/repos/alice/demo/labels" {
-			w.WriteHeader(403)
-			return
-		}
-		if r.URL.Path != "/api/v1/repos/alice/demo/topics" {
-			t.Error(r.URL)
-			w.WriteHeader(500)
-			return
-		}
-		switch calls.Add(1) {
-		case 1:
-			w.Write([]byte(`{"topics":["activitynetworkdiagram-extra"]}`))
-		case 2:
-			w.Write([]byte(`{"topics":["ACTIVITYNETWORKDIAGRAM"]}`))
-		default:
-			w.WriteHeader(403)
-		}
-	}))
-	defer srv.Close()
-	h := repoHandler(t, srv.URL)
+	h := repoHandler(t, "https://git.example.com")
 	for _, tc := range []struct {
 		query   string
 		status  int
@@ -264,9 +243,6 @@ func TestRepoStatus(t *testing.T) {
 	}{
 		{"", 400, false}, {"owner=..&repo=demo", 400, false}, {"owner=alice&repo=a%2Fb", 400, false},
 		{"owner=alice&repo=demo", 200, false},
-		{"owner=alice&repo=demo&refresh=yes", 200, true},
-		{"owner=alice&repo=demo", 200, true},
-		{"owner=alice&repo=demo&refresh=1", 403, false},
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/repo-status?"+tc.query, nil))
@@ -276,9 +252,9 @@ func TestRepoStatus(t *testing.T) {
 		if w.Code == 200 {
 			var result struct {
 				Enabled *bool
-				Topic   string
+				Config  *struct{ Owner, Repo string }
 			}
-			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Enabled == nil || *result.Enabled != tc.enabled || result.Topic != "activitynetworkdiagram" {
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Enabled == nil || *result.Enabled != tc.enabled || result.Config == nil || result.Config.Owner != "alice" || result.Config.Repo != "demo" {
 				t.Fatal(w.Body.String())
 			}
 		}
@@ -294,7 +270,7 @@ func testHandler(t *testing.T, url string, disabled bool) *server.Handler {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { gorm.Close(db) })
-	cfg := config.Config{DisableAuth: disabled, BasePath: "/_ext/dag", ManagedTopic: "activitynetworkdiagram", CacheTTL: time.Minute}
+	cfg := config.Config{DisableAuth: disabled, BasePath: "/_ext/dag", CacheTTL: time.Minute}
 	client := gitea.NewClient(url, url, "token")
 	a := server.NewAuthenticator(client, cfg.DisableAuth)
 	m, e := repo.NewModule(db, client, cfg, a)

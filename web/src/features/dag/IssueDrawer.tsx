@@ -1,7 +1,7 @@
 import type {DagNodeData} from "./types";
 import {listRulings} from "../../api/ruling";
 import {listDispatches} from "../../api/dispatch";
-import {Issues,Run,useLoad,type Jump} from "../shared";
+import {Issues,Run,useLoad,formatLabel,type Jump} from "../shared";
 import type {Repository} from "../../api/client";
 
 type Props=Repository & {issue:DagNodeData;onClose:()=>void;onJumpTab:Jump};
@@ -15,7 +15,7 @@ export function IssueDrawer({owner,repo,issue:n,onClose,onJumpTab}:Props) {
     <h2>#{issue} {n.title}</h2>
     <p>状态 · {n.state} / {n.status}</p>
     <p>里程碑 · {n.milestone||"—"}</p><p>看板列 · {n.column||"—"}</p>
-    <p>标签 · {n.labels?.join("、")||"—"}</p>
+    <p>标签 · {n.labels?.map(formatLabel).join("、")||"—"}</p>
     <p>前置 <Issues numbers={n.depends_on}/></p><p>下游 <Issues numbers={n.blocks}/></p>
     <section><h3>关联裁决</h3>{rulings.notice}
       {rulings.data?.length===0 && <p>暂无关联裁决</p>}

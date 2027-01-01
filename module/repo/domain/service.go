@@ -12,36 +12,24 @@ import (
 	"time"
 )
 
-type topicEntry struct {
-	enabled bool
-	expires time.Time
-}
-
 type repoReconcile struct {
 	gate        chan struct{}
 	lastSuccess time.Time
 }
 
 type Service struct {
-	repo         ConfigRepository
-	client       GiteaGateway
-	ttl          time.Duration
-	managedTopic string
-	mu           sync.RWMutex
-	topics       map[string]topicEntry
-	reconciles   map[string]*repoReconcile
+	repo       ConfigRepository
+	client     GiteaGateway
+	mu         sync.Mutex
+	reconciles map[string]*repoReconcile
 }
 
-func NewService(repo ConfigRepository, gw GiteaGateway, ttl time.Duration, managedTopic string) *Service {
-	return &Service{repo: repo, client: gw, ttl: ttl, managedTopic: strings.ToLower(strings.TrimSpace(managedTopic)), topics: map[string]topicEntry{}, reconciles: map[string]*repoReconcile{}}
+func NewService(repo ConfigRepository, gw GiteaGateway) *Service {
+	return &Service{repo: repo, client: gw, reconciles: map[string]*repoReconcile{}}
 }
 
-func key(o, n string) string { return strings.ToLower(o + "/" + n) }
-func (s *Service) InvalidateRepo(o, n string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.topics, key(o, n))
-}
+func key(o, n string) string                     { return strings.ToLower(o + "/" + n) }
+func (s *Service) InvalidateRepo(string, string) {}
 
 func (s *Service) TriggerReconcileAsync(o, n string) {
 	if !s.client.HasStaticToken() {
@@ -56,76 +44,30 @@ func (s *Service) TriggerReconcileAsync(o, n string) {
 	}()
 }
 
-func (s *Service) status(o, n string, c *RepoConfig, enabled bool) RepoStatus {
-	source := "topic"
-	if c != nil {
-		source = "db"
-	} else {
-		if s.managedTopic == "" {
-			source = "default"
-			enabled = true
-		}
-		c = &RepoConfig{Owner: o, Repo: n, Enabled: enabled, EnableDAG: enabled, EnableLabelGuard: enabled, EnableRulings: enabled, EnableDispatches: enabled}
-	}
-	return RepoStatus{Owner: o, Repo: n, Enabled: c.Enabled, Config: *c, Source: source, Topic: s.managedTopic}
+func status(o, n string, c RepoConfig) RepoStatus {
+	return RepoStatus{Owner: o, Repo: n, Enabled: c.Enabled, Config: c}
 }
 
-func (s *Service) GetRepoStatus(ctx context.Context, o, n string, refresh bool, a gitea.AuthHeaders) (RepoStatus, error) {
-	c, ok, e := s.repo.Get(ctx, o, n)
-	if e != nil {
-		return RepoStatus{}, e
-	}
-	if ok {
-		return s.status(o, n, c, false), nil
-	}
-	enabled, e := s.topicEnabled(ctx, o, n, refresh, a)
-	return s.status(o, n, nil, enabled), e
-}
-
-func (s *Service) IsRepoEnabled(ctx context.Context, o, n string, refresh bool, a gitea.AuthHeaders) (bool, error) {
-	st, e := s.GetRepoStatus(ctx, o, n, refresh, a)
-	return st.Enabled, e
-}
-
-func (s *Service) ManagedTopic() string { return s.managedTopic }
-
-func (s *Service) topicEnabled(ctx context.Context, owner, repo string, refresh bool, auth gitea.AuthHeaders) (bool, error) {
-	if s.managedTopic == "" {
-		return true, nil
-	}
-	key := strings.ToLower(owner + "/" + repo)
-	cache := s.client.HasStaticToken() && s.ttl > 0
-	if cache && !refresh {
-		s.mu.RLock()
-		entry := s.topics[key]
-		s.mu.RUnlock()
-		if time.Now().Before(entry.expires) {
-			return entry.enabled, nil
-		}
-	}
-	topics, err := s.client.ListRepoTopics(ctx, owner, repo, auth)
+func (s *Service) GetRepoStatus(ctx context.Context, owner, repo string) (RepoStatus, error) {
+	cfg, ok, err := s.repo.Get(ctx, owner, repo)
 	if err != nil {
-		return false, err
+		return RepoStatus{}, err
 	}
-	enabled := false
-	for _, topic := range topics {
-		if strings.EqualFold(topic, s.managedTopic) {
-			enabled = true
-			break
-		}
+	if !ok {
+		cfg = &RepoConfig{Owner: owner, Repo: repo}
 	}
-	if cache {
-		s.mu.Lock()
-		s.topics[key] = topicEntry{enabled, time.Now().Add(s.ttl)}
-		s.mu.Unlock()
-	}
-	return enabled, nil
+	return status(owner, repo, *cfg), nil
+}
+
+func (s *Service) IsRepoEnabled(ctx context.Context, owner, repo string) (bool, error) {
+	st, err := s.GetRepoStatus(ctx, owner, repo)
+	return st.Enabled, err
 }
 
 func normalizeColor(color string) string { return strings.ToLower(strings.TrimPrefix(color, "#")) }
 
 func (s *Service) ReconcileRepoLabels(ctx context.Context, owner, repo string, force bool, auth gitea.AuthHeaders) (ReconcileResult, error) {
-	st, err := s.GetRepoStatus(ctx, owner, repo, force, auth)
+	st, err := s.GetRepoStatus(ctx, owner, repo)
 	if err != nil {
 		return ReconcileResult{}, err
 	}
@@ -188,43 +130,31 @@ func (s *Service) ReconcileAllManagedRepos(ctx context.Context) (created, update
 		return 0, 0, nil
 	}
 	auth := gitea.AuthHeaders{}
-	repos := map[string]gitea.RepoRef{}
 	var failures []error
 	rows, e := s.repo.ListEnabled(ctx)
 	if e != nil {
-		failures = append(failures, e)
+		return 0, 0, e
 	}
-	for _, c := range rows {
-		if c.EnableLabelGuard {
-			repos[key(c.Owner, c.Repo)] = gitea.RepoRef{Owner: c.Owner, Name: c.Repo}
+	for _, r := range rows {
+		if !r.EnableLabelGuard {
+			continue
 		}
-	}
-	if s.managedTopic != "" {
-		refs, e := s.client.SearchReposByTopic(ctx, s.managedTopic, auth)
-		if e != nil {
-			failures = append(failures, e)
-		}
-		for _, r := range refs {
-			repos[key(r.Owner, r.Name)] = r
-		}
-	}
-	for _, r := range repos {
 		if ctx.Err() != nil {
 			failures = append(failures, ctx.Err())
 			break
 		}
-		result, e := s.ReconcileRepoLabels(ctx, r.Owner, r.Name, true, auth)
+		result, e := s.ReconcileStatus(ctx, status(r.Owner, r.Repo, r), true, auth)
 		created += result.Created
 		updated += result.Updated
 		if e != nil {
-			failures = append(failures, fmt.Errorf("%s/%s: %w", r.Owner, r.Name, e))
+			failures = append(failures, fmt.Errorf("%s/%s: %w", r.Owner, r.Repo, e))
 		}
 	}
 	return created, updated, errors.Join(failures...)
 }
 
 func item(st RepoStatus) ManagedRepoItem {
-	return ManagedRepoItem{Owner: st.Owner, Repo: st.Repo, FullName: st.Owner + "/" + st.Repo, Enabled: st.Enabled, Source: st.Source, Config: st.Config}
+	return ManagedRepoItem{Owner: st.Owner, Repo: st.Repo, FullName: st.Owner + "/" + st.Repo, Enabled: st.Enabled, Config: st.Config}
 }
 
 func (s *Service) ListManagedRepos(ctx context.Context, a gitea.AuthHeaders) ([]ManagedRepoItem, error) {
@@ -240,26 +170,15 @@ func (s *Service) ListManagedRepos(ctx context.Context, a gitea.AuthHeaders) ([]
 	seen := map[string]bool{}
 	for _, c := range rows {
 		seen[key(c.Owner, c.Repo)] = true
-		items = append(items, item(s.status(c.Owner, c.Repo, &c, false)))
+		items = append(items, item(status(c.Owner, c.Repo, c)))
 	}
-	var topics map[string]bool
 	for _, r := range refs {
 		k := key(r.Owner, r.Name)
 		if seen[k] {
 			continue
 		}
 		seen[k] = true
-		if topics == nil && s.managedTopic != "" {
-			matches, e := s.client.SearchReposByTopic(ctx, s.managedTopic, a)
-			if e != nil {
-				return nil, e
-			}
-			topics = map[string]bool{}
-			for _, m := range matches {
-				topics[key(m.Owner, m.Name)] = true
-			}
-		}
-		items = append(items, item(s.status(r.Owner, r.Name, nil, topics[k])))
+		items = append(items, item(status(r.Owner, r.Name, RepoConfig{Owner: r.Owner, Repo: r.Name})))
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].FullName < items[j].FullName })
 	return items, nil
@@ -276,11 +195,11 @@ func (s *Service) SaveConfig(ctx context.Context, c RepoConfig, a gitea.AuthHead
 	if e != nil {
 		return ManagedRepoItem{}, ReconcileResult{}, e
 	}
-	s.InvalidateRepo(saved.Owner, saved.Repo)
+
 	res := ReconcileResult{Enabled: saved.Enabled}
 	if saved.Enabled && saved.EnableLabelGuard && s.client.HasStaticToken() {
 		res, e = s.ReconcileRepoLabels(ctx, saved.Owner, saved.Repo, true, a)
 	}
 	// A populated item indicates a committed save even when reconciliation failed.
-	return item(s.status(saved.Owner, saved.Repo, &saved, false)), res, e
+	return item(status(saved.Owner, saved.Repo, saved)), res, e
 }

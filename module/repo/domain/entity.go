@@ -20,16 +20,13 @@ type RepoStatus struct {
 	Owner   string     `json:"owner"`
 	Repo    string     `json:"repo"`
 	Enabled bool       `json:"enabled"`
-	Source  string     `json:"source"`
 	Config  RepoConfig `json:"config"`
-	Topic   string     `json:"topic"`
 }
 
 type ManagedRepoItem struct {
 	Owner    string     `json:"owner"`
 	Repo     string     `json:"repo"`
 	Enabled  bool       `json:"enabled"`
-	Source   string     `json:"source"`
 	Config   RepoConfig `json:"config"`
 	FullName string     `json:"full_name"`
 }

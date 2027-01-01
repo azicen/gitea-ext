@@ -10,7 +10,7 @@ import (
 
 func TestAccessiblePagination(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/repos/search" || r.URL.Query().Get("limit") != "50" || r.URL.Query().Has("topic") {
+		if r.URL.Path != "/api/v1/repos/search" || r.URL.Query().Get("limit") != "50" {
 			t.Error(r.URL)
 		}
 		var data []map[string]string

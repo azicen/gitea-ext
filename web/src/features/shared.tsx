@@ -60,3 +60,14 @@ export function numbers(value:string) {
   if(values.some(n=>!Number.isSafeInteger(n)||n<1))throw new Error("请用逗号分隔正整数");
   return [...new Set(values)];
 }
+
+const labelNames = new Map([
+  ["status/doing", "状态 / 进行中"],
+  ["status/blocked", "状态 / 阻塞"],
+  ["status:doing", "状态 / 进行中"],
+  ["status:blocked", "状态 / 阻塞"],
+]);
+
+export function formatLabel(name: string): string {
+  return labelNames.get(name.trim().toLowerCase()) ?? name;
+}

@@ -12,7 +12,6 @@ import (
 type Config struct {
 	DisableAuth       bool
 	SQLitePath        string
-	ManagedTopic      string
 	ReconcileInterval time.Duration
 	ListenAddr        string
 	BasePath          string
@@ -45,11 +44,6 @@ func Load() (Config, error) {
 	case "1", "true", "yes":
 		cfg.DisableAuth = true
 	}
-	topic, set := os.LookupEnv("MANAGED_TOPIC")
-	if !set {
-		topic = "activitynetworkdiagram"
-	}
-	cfg.ManagedTopic = strings.ToLower(strings.TrimSpace(topic))
 	seconds, err := strconv.ParseUint(envOr("RECONCILE_INTERVAL_SECONDS", "300"), 10, 64)
 	if err != nil || seconds > uint64((1<<63-1)/time.Second) {
 		return Config{}, errors.New("RECONCILE_INTERVAL_SECONDS must be a non-negative integer within duration range")

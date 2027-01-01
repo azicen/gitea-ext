@@ -301,7 +301,7 @@
     return link;
   }
 
-  function injectButton() {
+  function injectButton(dagEnabled) {
     const nav = document.querySelector(".secondary-nav");
     if (nav && !document.getElementById(BTN_ID)) {
       const links = Array.from(nav.querySelectorAll("a[href]"));
@@ -311,7 +311,7 @@
       if (anchor) anchor.after(button);
       else (nav.querySelector(".menu") || nav).prepend(button);
     }
-    if (!projectId || document.getElementById(BTN_ID + "-project")) return;
+    if (!dagEnabled || !projectId || document.getElementById(BTN_ID + "-project")) return;
     const host = findMainContentContainer();
     if (!host) return;
     const control = host.querySelector('a[href*="/workflows"], #project-edit, [href="#project-edit"], [data-target="#project-edit"]')
@@ -330,48 +330,169 @@
     }
   }
 
+  const SCOPE_LABELS = new Map([
+    ["doing", "进行中"],
+    ["blocked", "阻塞"],
+  ]);
+
+  function translateScopedLabels(root) {
+    const selector = ".scope-parent, .ui.label .gt-ellipsis";
+    const candidates = new Set(root.querySelectorAll(selector));
+    const parent = root.closest(selector);
+    if (parent) candidates.add(parent);
+    for (const el of candidates) {
+      if (el.dataset.giteaExtTranslated || el.closest("input, textarea, select, [contenteditable=true]")) continue;
+      if (el.matches(".scope-parent")) {
+        const left = el.querySelector(".scope-left");
+        const right = el.querySelector(".scope-right");
+        if (!left || !right || left.childElementCount || right.childElementCount) continue;
+        if (left.textContent.trim().toLowerCase() !== "status") continue;
+        const value = SCOPE_LABELS.get(right.textContent.trim().toLowerCase());
+        if (!value) continue;
+        left.textContent = "状态";
+        right.textContent = value;
+      } else {
+        if (el.closest(".scope-parent") || el.childElementCount) continue;
+        const name = el.textContent.trim().toLowerCase();
+        if (!name.startsWith("status:")) continue;
+        const value = SCOPE_LABELS.get(name.slice(7));
+        if (!value) continue;
+        el.textContent = "状态 / " + value;
+      }
+      el.dataset.giteaExtTranslated = "1";
+    }
+  }
+
+  const labelsObserver = new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) translateScopedLabels(node);
+      }
+    }
+  });
+
+  function showSettings(config) {
+    if (!/^\/([^/]+)\/([^/]+)\/settings\/?$/.test(location.pathname)) return;
+    const id = "gitea-ext-repo-settings";
+    if (document.getElementById(id)) return;
+    const main = document.querySelector(".user-main-content.twelve.wide.column")
+      || document.querySelector(".user-main-content");
+    const basic = main?.querySelector("h4.ui.top.attached.header")?.nextElementSibling;
+    if (!basic?.matches("div.ui.attached.segment")) return;
+
+    const fields = [
+      ["enabled", "启用调度台"],
+      ["enable_dag", "活动网络图"],
+      ["enable_rulings", "裁决中心"],
+      ["enable_dispatches", "派发档案"],
+      ["enable_label_guard", "标签守护"],
+    ];
+    const card = document.createElement("div");
+    card.id = id;
+    card.innerHTML = `
+      <h4 class="ui top attached header">调度台设置</h4>
+      <div class="ui attached segment">
+        <form class="ui form">
+          ${fields.map(([name, label]) => `
+            <div class="field"><div class="ui checkbox">
+              <input type="checkbox" id="ext-${name}" name="${name}">
+              <label for="ext-${name}">${label}</label>
+            </div></div>`).join("")}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="ui primary button">保存调度台设置</button>
+            <button type="button" class="ui button">立即修复标签</button>
+            <a style="margin-left:auto" href="/_ext/dag/admin">全局仓库管理 ↗</a>
+          </div>
+          <div role="status"></div>
+        </form>
+      </div>`;
+    const form = card.querySelector("form");
+    const message = card.querySelector('[role="status"]');
+    const boxes = Array.from(form.querySelectorAll("input"));
+    for (const box of boxes) box.checked = config[box.name] === true;
+    const [master, ...children] = boxes;
+    master.addEventListener("change", () => {
+      if (master.checked && children.every(box => !box.checked)) {
+        for (const box of children) box.checked = true;
+      }
+    });
+
+    async function submit(repair) {
+      const url = EXT_BASE + "api/v1/admin/repos" + base;
+      const settings = Object.fromEntries(boxes.map(box => [box.name, box.checked]));
+      for (const control of form.elements) control.disabled = true;
+      message.textContent = repair ? "正在修复…" : "正在保存…";
+      try {
+        const response = await fetch(url + (repair ? "/reconcile" : ""), {
+          credentials: "same-origin",
+          method: repair ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: repair ? undefined : JSON.stringify(settings),
+        });
+        if (response.status === 401 || response.status === 403) {
+          message.textContent = "需要 Gitea 站点管理员权限才能修改调度台设置";
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (repair) {
+          message.textContent = `标签修复完成，新建 ${result.created} 个，更新 ${result.updated} 个`;
+        } else {
+          message.textContent = result.reconcile_error ? "保存成功，标签修复失败" : "保存成功";
+          await syncRepo();
+        }
+      } catch {
+        message.textContent = repair ? "标签修复失败" : "保存失败";
+      } finally {
+        for (const control of form.elements) control.disabled = false;
+      }
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      submit(false);
+    });
+    form.querySelector('button[type="button"]').addEventListener("click", () => submit(true));
+    basic.after(card);
+  }
+
   let generation = 0;
-  async function syncRepo(refresh = false) {
+  async function syncRepo() {
     const request = ++generation;
-    let enabled = false;
+    let status;
     try {
       const url = `${EXT_BASE}api/v1/repo-status?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`;
-      const response = await fetch(url + (refresh ? "&refresh=1" : ""), {
+      const response = await fetch(url, {
         credentials: "same-origin", cache: "no-store"
       });
       if (response.ok) {
-        const status = await response.json();
-        enabled = status?.enabled === true && status.config?.enable_dag !== false;
+        status = await response.json();
       }
     } catch {
       // Leave the original page usable when the extension is unavailable.
     }
     if (request !== generation) return;
-    if (!enabled) {
+    labelsObserver.disconnect();
+    if (status?.config) showSettings(status.config);
+    if (status?.enabled !== true) {
       renderView(false);
       for (const id of [BTN_ID, BTN_ID + "-project", FRAME_WRAP_ID]) {
         document.getElementById(id)?.remove();
       }
       return;
     }
-    injectButton();
+    translateScopedLabels(document.body);
+    labelsObserver.observe(document.body, { childList: true, subtree: true });
+    const dagEnabled = status.config?.enable_dag === true;
+    injectButton(dagEnabled);
+    if (!dagEnabled && currentScope() === "project") return;
     if (!match) return;
-    if (match[5]) return initRelation();
+    if (match[5]) return dagEnabled && initRelation();
     renderView();
   }
 
-  function init() {
-    document.addEventListener("click", e => {
-      if (e.target.closest?.("#save_topic")) {
-        setTimeout(() => syncRepo(true), 700);
-      }
-    });
-    syncRepo();
-  }
-
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", syncRepo);
   } else {
-    init();
+    syncRepo();
   }
 })();

@@ -1,11 +1,11 @@
 import {useState} from "react";
 import {ApiError,fetchRepoStatus,reconcileRepoLabels,saveRepoConfig,type Settings} from "../../api/admin";
-import {sources,switches} from "../admin/AdminPage";
+import {switches} from "../admin/AdminPage";
 import {Failure,useLoad,type PageProps} from "../shared";
 
 export function RepoSettingsPage({owner,repo}:PageProps) {
   const [version,bump]=useState(0);
-  const {data,notice}=useLoad([owner,repo,version],()=>fetchRepoStatus(owner,repo,true));
+  const {data,notice}=useLoad([owner,repo,version],()=>fetchRepoStatus(owner,repo));
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState<unknown>();
@@ -30,7 +30,7 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
   return <section className="settings">
     {notice}
     {data && <>
-      <h3>{owner}/{repo} · {data.enabled?"已启用":"已停用"} <span className="chip">{sources[data.source]}</span></h3>
+      <h3>{owner}/{repo} · {data.enabled?"已启用":"未启用"}</h3>
       {switches.map(([key,label])=><label className="line" key={key}>{label}
         <input type="checkbox" role="switch" disabled={busy} checked={data.config[key]}
           onChange={e=>change({...data.config,[key]:e.target.checked})}/></label>)}

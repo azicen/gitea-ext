@@ -18,6 +18,6 @@ type Module struct {
 }
 
 func NewModule(db *gorm.DB, client *gitea.Client, cfg config.Config, a *httpserver.Authenticator) (*Module, error) {
-	s := domain.NewService(infras.NewRepository(db), client, cfg.CacheTTL, cfg.ManagedTopic)
+	s := domain.NewService(infras.NewRepository(db), client)
 	return &Module{s, interfaces.NewController(s, cfg, client.HasStaticToken(), a), &server.Reconciler{Service: s, Interval: cfg.ReconcileInterval}}, nil
 }

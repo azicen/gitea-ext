@@ -2,13 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
 import "./admin.css";
 
-export const sources = { db: "数据库", topic: "主题", default: "默认" };
 export const switches = [["enabled", "总开关"], ["enable_dag", "活动网络图"], ["enable_rulings", "裁决中心"], ["enable_dispatches", "派发档案"], ["enable_label_guard", "标签守护"]] as const;
 const defaults = { enabled: true, enable_dag: true, enable_label_guard: true, enable_dispatches: false, enable_rulings: false };
 
 export function AdminPage() {
   const [items, setItems] = useState<Repo[]>([]);
-  const [topic, setTopic] = useState<string>();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
@@ -38,7 +36,6 @@ export function AdminPage() {
     void run(async () => {
       const data = await fetchAdminRepos();
       setItems(data.items);
-      setTopic(data.topic);
     });
   }
   useEffect(refresh, []);
@@ -89,7 +86,7 @@ export function AdminPage() {
   return <main className="admin-page">
     <section>
       <header>
-        <div><h1>调度台 · 仓库管理</h1>回退主题 <code>{topic ?? "…"}</code>{topic === "" && "未设置，默认启用"}</div>
+        <h1>调度台 · 仓库管理</h1>
         <button disabled={busy} onClick={refresh}>刷新</button>
       </header>
       {notice.text && <p role="status" className={notice.error ? "warning" : ""}>{notice.text}</p>}
@@ -107,13 +104,12 @@ export function AdminPage() {
       {filtered.map(row => <article key={row.full_name}>
         <div>
           <strong>{row.full_name}</strong>
-          <span>{row.source === "topic" && !row.enabled ? "未启用" : sources[row.source]}</span>
+          <span>{row.enabled ? "已启用" : "未启用"}</span>
           <a target="_blank" rel="noopener noreferrer" href={base + "?" + new URLSearchParams({ owner: row.owner, repo: row.repo })}>打开调度台 ↗</a>
         </div>
         {switches.map(([key, label]) => <label key={key}>
           <input type="checkbox" role="switch" disabled={busy} checked={row.config[key]}
-            onChange={e => save(row.owner, row.repo, { ...row.config, [key]: e.target.checked,
-              ...(key === "enabled" && !row.enabled && row.source === "topic" ? { enable_dag: true, enable_label_guard: true } : {}) })} />
+            onChange={e => save(row.owner, row.repo, { ...row.config, [key]: e.target.checked })} />
           {label}
         </label>)}
         <button disabled={busy || !row.enabled || !row.config.enable_label_guard} onClick={() => repair(row)}>立即修复标签</button>
