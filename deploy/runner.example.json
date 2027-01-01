@@ -43,6 +43,13 @@
       ]
     },
     {
+      "name": "agent-acp",
+      "adapter": "acp",
+      "command": ["agy", "acp"],
+      "roles": ["executor", "reviewer"],
+      "gitea_token_env": "GITEA_TOKEN_ACP"
+    },
+    {
       "name": "arbiter-copilot",
       "adapter": "command",
       "roles": [

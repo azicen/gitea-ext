@@ -60,8 +60,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 	c := d.cfg
 	var caps []domain.RunnerCapability
 	slots := map[string]chan struct{}{}
+	tokenEnvs := []string{c.RunnerTokenEnv}
 	for _, a := range c.Agents {
-		models, efforts := DiscoverCapabilities(a)
+		tokenEnvs = append(tokenEnvs, a.GiteaTokenEnv)
+	}
+	for _, a := range c.Agents {
+		models, efforts := discoverCapabilities(a, tokenEnvs)
 		caps = append(caps, domain.RunnerCapability{AvailableModels: models, AvailableEfforts: efforts, Agent: a.Name, Roles: a.Roles, MaxConcurrency: a.MaxConcurrency, DefaultModel: a.DefaultModel, DefaultEffort: a.DefaultEffort})
 		slots[a.Name] = make(chan struct{}, a.MaxConcurrency)
 	}
@@ -203,19 +207,26 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 	}
 	prompt := fmt.Sprintf("Role: %s. %s If blocked, start with BLOCKED:\n%s/%s %v\n%s\n%s", v.Role, instruction, v.Owner, v.Repo, v.IssueNumbers, v.Title, v.PromptMD)
 	req := TaskRequest{v.ID, v.Owner, v.Repo, v.Role, dir, prompt, cmp.Or(v.ModelName, a.DefaultModel), cmp.Or(v.Effort, a.DefaultEffort), seconds(a.TimeoutSeconds), v.IssueNumbers}
-	adapter := a.adapter()
-	cmd, e := adapter.BuildCommand(req)
-	if e != nil {
-		return fail("Command construction failed")
-	}
 	run, stop := context.WithTimeout(ctx, req.Timeout)
-	out, e := d.executor.Run(run, dir, cmd)
+	var result TaskResult
+	if local, ok := d.executor.(*LocalProcessExecutor); ok && a.Adapter == "acp" {
+		result, e = RunACP(run, a.Command, a.ExtraArgs, local.TokenEnvs, req)
+	} else {
+		adapter := a.adapter()
+		cmd, err := adapter.BuildCommand(req)
+		if err != nil {
+			stop()
+			return fail("Command construction failed")
+		}
+		var out RunOutput
+		out, e = d.executor.Run(run, dir, cmd)
+		result = adapter.ClassifyResult(out.ExitCode, out.Stdout, out.Stderr)
+	}
 	expired := run.Err() != nil
 	stop()
 	if e != nil || expired {
 		return fail("Agent execution failed or timed out")
 	}
-	result := adapter.ClassifyResult(out.ExitCode, out.Stdout, out.Stderr)
 	summary := cmp.Or(result.Summary, string(result.Outcome))
 	if result.Outcome != OutcomeSucceeded {
 		p := fail(string(result.Outcome) + "\n" + summary)

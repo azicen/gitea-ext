@@ -95,7 +95,14 @@ func (CommandAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 }
 
 func DiscoverCapabilities(agent AgentConfig) (models, efforts []string) {
+	return discoverCapabilities(agent, []string{agent.GiteaTokenEnv})
+}
+
+func discoverCapabilities(agent AgentConfig, tokenEnvs []string) (models, efforts []string) {
 	models = append([]string{agent.DefaultModel}, agent.AvailableModels...)
+	if agent.Adapter == "acp" {
+		models = append(models, discoverACPModels(agent.Command, agent.ExtraArgs, tokenEnvs...)...)
+	}
 	efforts = append([]string{agent.DefaultEffort}, agent.AvailableEfforts...)
 	if agent.Adapter == "codex" {
 		if home, err := os.UserHomeDir(); err == nil {

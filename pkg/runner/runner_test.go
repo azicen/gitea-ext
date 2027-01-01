@@ -195,7 +195,7 @@ func TestWorktree(t *testing.T) {
 }
 func TestConfig(t *testing.T) {
 	c, e := LoadConfig("../../deploy/runner.example.json")
-	if e != nil || len(c.Agents) != 5 || c.GiteaBaseURL != "https://git.example.com" || c.Agents[0].TimeoutSeconds != 900 || c.LeaseSeconds != 120 {
+	if e != nil || len(c.Agents) != 6 || c.GiteaBaseURL != "https://git.example.com" || c.Agents[0].TimeoutSeconds != 900 || c.LeaseSeconds != 120 {
 		t.Fatal("config defaults", e)
 	}
 }

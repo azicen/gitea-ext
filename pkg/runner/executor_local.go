@@ -22,12 +22,16 @@ type LocalProcessExecutor struct {
 }
 
 func (l *LocalProcessExecutor) env() []string {
+	return filteredEnv(os.Environ(), l.TokenEnvs)
+}
+
+func filteredEnv(source, tokenEnvs []string) []string {
 	deny := map[string]bool{"RUNNER_TOKEN": true, "GITEA_TOKEN": true}
-	for _, s := range l.TokenEnvs {
+	for _, s := range tokenEnvs {
 		deny[strings.ToUpper(s)] = true
 	}
 	env := []string{}
-	for _, v := range os.Environ() {
+	for _, v := range source {
 		k, _, _ := strings.Cut(v, "=")
 		k = strings.ToUpper(k)
 		if !deny[k] && !strings.HasPrefix(k, "GITEA_TOKEN_") && !strings.HasPrefix(k, "GIT_CONFIG_") {
