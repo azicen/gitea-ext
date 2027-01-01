@@ -17,12 +17,17 @@ export const getDispatch=(id:number)=>apiRequest<DispatchRun>(path+"/"+id);
 export const createDispatch=(payload:Create)=>write<DispatchRun>(path,payload);
 export const updateDispatch=(id:number,patch:Patch)=>write<DispatchRun>(path+"/"+id,patch,"PATCH");
 
+export type GiteaUser = {username:string; full_name:string};
+export const fetchGiteaUsers=()=>list<GiteaUser>("api/v1/gitea/users",{}).catch(()=>[]);
+
 export type AgentSlot = {
+  available_models?:string[];
+  available_efforts?:string[];
   name:string; gitea_username:string; roles:string[]; max_concurrency:number; enabled:boolean;
   default_model:string; default_effort:string; priority:number;
   occupied:number; free:number; online_runners:number; updated_at:string;
 };
-export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"> & {agent:string};
+export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"|"available_models"|"available_efforts"> & {agent:string};
 export type AgentRunner = {
   runner_id:string; online:boolean; last_heartbeat_at:string; capabilities:RunnerCapability[];
 };

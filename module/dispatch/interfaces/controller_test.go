@@ -81,3 +81,50 @@ func TestSlotAccount(t *testing.T) {
 	register()
 	check(true, "PUT", "slots/a", `{"enabled":false}`, 200, `"gitea_username":"bot"`)
 }
+
+func TestGiteaUsers(t *testing.T) {
+	c := interfaces.NewController(nil, server.NewAuthenticator(nil, true))
+	h := server.NewHandler(config.Config{}, nil)
+	c.Register(h)
+	check := func(want string) {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/api/v1/gitea/users", nil)
+		req.Header.Set("Cookie", "test=1")
+		h.ServeHTTP(w, req)
+		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	check(`{"items":[]}`)
+	c.SetUserLister(func(_ context.Context, a gitea.AuthHeaders) ([]gitea.User, error) {
+		if a.Cookie != "test=1" {
+			t.Error("missing cookie")
+		}
+		return []gitea.User{{Username: "a", FullName: "A"}}, nil
+	})
+	check(`{"items":[{"full_name":"A","username":"a"}]}`)
+}
+
+func TestListSlotsOptions(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	s := domain.NewService(infras.NewRepository(db))
+	ctx := t.Context()
+	for _, id := range []string{"a", "b", "c"} {
+		if err := s.RegisterRunner(ctx, id, []domain.RunnerCapability{{Agent: "slot", DefaultModel: "m", DefaultEffort: "high", AvailableModels: []string{id, "m"}, AvailableEfforts: []string{id, "high"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ limit, want string }{{"a", "b,c"}, {"c", "a,b,c"}} {
+		if err := db.Exec("UPDATE agent_runners SET last_heartbeat_at='2000-01-01' WHERE runner_id<=?", tc.limit).Error; err != nil {
+			t.Fatal(err)
+		}
+		slots, err := s.ListSlots(ctx)
+		if err != nil || len(slots) != 1 || strings.Join(slots[0].AvailableModels, ",") != "m,"+tc.want || strings.Join(slots[0].AvailableEfforts, ",") != "high,"+tc.want {
+			t.Fatal(slots, err)
+		}
+	}
+}

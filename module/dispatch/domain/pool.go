@@ -10,25 +10,29 @@ import (
 var ErrSlotBusy = errors.New("slot busy")
 
 type AgentSlot struct {
-	GiteaUsername  string    `json:"gitea_username"`
-	Name           string    `json:"name"`
-	Roles          []string  `json:"roles"`
-	MaxConcurrency int       `json:"max_concurrency"`
-	Enabled        bool      `json:"enabled"`
-	DefaultModel   string    `json:"default_model"`
-	DefaultEffort  string    `json:"default_effort"`
-	Priority       int       `json:"priority"`
-	Occupied       int       `json:"occupied"`
-	Free           int       `json:"free"`
-	OnlineRunners  int       `json:"online_runners"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	GiteaUsername    string    `json:"gitea_username"`
+	Name             string    `json:"name"`
+	Roles            []string  `json:"roles"`
+	MaxConcurrency   int       `json:"max_concurrency"`
+	Enabled          bool      `json:"enabled"`
+	DefaultModel     string    `json:"default_model"`
+	DefaultEffort    string    `json:"default_effort"`
+	AvailableModels  []string  `json:"available_models,omitempty"`
+	AvailableEfforts []string  `json:"available_efforts,omitempty"`
+	Priority         int       `json:"priority"`
+	Occupied         int       `json:"occupied"`
+	Free             int       `json:"free"`
+	OnlineRunners    int       `json:"online_runners"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 type RunnerCapability struct {
-	Agent          string   `json:"agent"`
-	Roles          []string `json:"roles"`
-	MaxConcurrency int      `json:"max_concurrency"`
-	DefaultModel   string   `json:"default_model"`
-	DefaultEffort  string   `json:"default_effort"`
+	Agent            string   `json:"agent"`
+	Roles            []string `json:"roles"`
+	MaxConcurrency   int      `json:"max_concurrency"`
+	DefaultModel     string   `json:"default_model"`
+	DefaultEffort    string   `json:"default_effort"`
+	AvailableModels  []string `json:"available_models,omitempty"`
+	AvailableEfforts []string `json:"available_efforts,omitempty"`
 }
 type AgentRunner struct {
 	RunnerID        string             `json:"runner_id"`
@@ -84,4 +88,34 @@ func (s *Service) HeartbeatDispatch(ctx context.Context, id int64, runner, stage
 		return ErrInvalid
 	}
 	return s.repo.HeartbeatDispatch(ctx, id, runner, stage, seconds)
+}
+
+func (s *AgentSlot) CollectOptions(runners []AgentRunner) {
+	models, efforts := []string{s.DefaultModel}, []string{s.DefaultEffort}
+	for _, r := range runners {
+		if s.OnlineRunners > 0 && !r.Online {
+			continue
+		}
+		for _, c := range r.Capabilities {
+			if c.Agent == s.Name {
+				models = append(models, c.AvailableModels...)
+				efforts = append(efforts, c.AvailableEfforts...)
+			}
+		}
+	}
+	s.AvailableModels = uniqueOptions(models)
+	s.AvailableEfforts = uniqueOptions(efforts)
+}
+
+func uniqueOptions(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }

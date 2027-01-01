@@ -1,9 +1,11 @@
 package interfaces
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"gitea-ext/module/dispatch/domain"
+	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/server"
 	"io"
 	"net/http"
@@ -11,16 +13,21 @@ import (
 )
 
 type Controller struct {
-	s *domain.Service
-	a *server.Authenticator
+	userLister func(context.Context, gitea.AuthHeaders) ([]gitea.User, error)
+	s          *domain.Service
+	a          *server.Authenticator
 }
 
-func NewController(s *domain.Service, a *server.Authenticator) *Controller { return &Controller{s, a} }
+func NewController(s *domain.Service, a *server.Authenticator) *Controller {
+	return &Controller{s: s, a: a}
+}
 
 const path = "/api/v1/dispatches"
 
 func (c *Controller) Register(h *server.Handler) {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/gitea/users", c.users)
+	h.Register("/api/v1/gitea/users", mux.ServeHTTP)
 	mux.HandleFunc("GET "+path, c.list)
 	mux.HandleFunc("POST "+path, c.create)
 	mux.HandleFunc("GET "+path+"/{id}", c.item)
@@ -257,4 +264,27 @@ func (c *Controller) dispatchHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, struct{}{}, c.s.HeartbeatDispatch(r.Context(), id, in.RunnerID, in.Stage, in.LeaseSeconds))
+}
+
+func (c *Controller) SetUserLister(list func(context.Context, gitea.AuthHeaders) ([]gitea.User, error)) {
+	c.userLister = list
+}
+
+func (c *Controller) users(w http.ResponseWriter, r *http.Request) {
+	if status, err := c.a.RequireLogin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	items := []map[string]string{}
+	if c.userLister != nil {
+		users, err := c.userLister(r.Context(), gitea.AuthHeaders{Authorization: r.Header.Get("Authorization"), Cookie: r.Header.Get("Cookie")})
+		if err != nil {
+			fail(w, http.StatusBadGateway, errors.New("gitea user search failed"))
+			return
+		}
+		for _, u := range users {
+			items = append(items, map[string]string{"username": u.Username, "full_name": u.FullName})
+		}
+	}
+	server.WriteJSON(w, 200, map[string]any{"items": items})
 }

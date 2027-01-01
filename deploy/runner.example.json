@@ -5,6 +5,8 @@
     {
       "name": "agent-codex",
       "adapter": "codex",
+      "available_models": ["gpt-5-codex"],
+      "available_efforts": ["medium", "high"],
       "roles": [
         "executor"
       ],

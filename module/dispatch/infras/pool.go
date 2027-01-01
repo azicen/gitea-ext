@@ -40,16 +40,20 @@ func (r *Repository) HeartbeatRunner(ctx context.Context, id string) error {
 	return affected(r.db.WithContext(ctx).Exec("UPDATE agent_runners SET last_heartbeat_at=?, updated_at=? WHERE runner_id=?", now, now, id))
 }
 func (r *Repository) ListRunners(ctx context.Context) ([]domain.AgentRunner, error) {
+	return listRunners(r.db.WithContext(ctx), time.Now().UTC().Add(-90*time.Second))
+}
+
+func listRunners(db *gorm.DB, cutoff time.Time) ([]domain.AgentRunner, error) {
 	var rows []struct {
 		RunnerID         string
 		CapabilitiesJSON string
 		LastHeartbeatAt  time.Time
 	}
-	if err := r.db.WithContext(ctx).Table("agent_runners").Order("runner_id").Find(&rows).Error; err != nil {
+	if err := db.Table("agent_runners").Order("runner_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]domain.AgentRunner, len(rows))
-	cutoff := time.Now().UTC().Add(-90 * time.Second)
+
 	for i, v := range rows {
 		out[i] = domain.AgentRunner{RunnerID: v.RunnerID, LastHeartbeatAt: v.LastHeartbeatAt, Online: !v.LastHeartbeatAt.Before(cutoff)}
 		if err := json.Unmarshal([]byte(v.CapabilitiesJSON), &out[i].Capabilities); err != nil {
@@ -89,9 +93,14 @@ func (r *Repository) ListSlots(ctx context.Context) (out []domain.AgentSlot, err
  FROM agent_slots s ORDER BY priority DESC,name`, now.Add(-90*time.Second)).Scan(&rows).Error; err != nil {
 			return err
 		}
+		runners, err := listRunners(tx, now.Add(-90*time.Second))
+		if err != nil {
+			return err
+		}
 		out = make([]domain.AgentSlot, len(rows))
 		for i, v := range rows {
 			out[i] = domain.AgentSlot{Name: v.Name, GiteaUsername: v.GiteaUsername, MaxConcurrency: v.MaxConcurrency, Enabled: v.Enabled, DefaultModel: v.DefaultModel, DefaultEffort: v.DefaultEffort, Priority: v.Priority, Occupied: v.Occupied, OnlineRunners: v.OnlineRunners, UpdatedAt: v.UpdatedAt}
+			out[i].CollectOptions(runners)
 			if v.Enabled {
 				out[i].Free = max(0, v.MaxConcurrency-v.Occupied)
 			}

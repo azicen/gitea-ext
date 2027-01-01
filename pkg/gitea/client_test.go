@@ -117,3 +117,17 @@ func TestRunnerAPI(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestListUsers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.RequestURI() != "/api/v1/users/search?limit=100" {
+			t.Error(r.URL)
+		}
+		w.Write([]byte(`{"ok":true,"data":[{"login":"z"},{"username":"a","login":"b","full_name":"A","id":1}]}`))
+	}))
+	defer srv.Close()
+	u, err := NewClient(srv.URL, srv.URL, "").ListUsers(t.Context(), AuthHeaders{})
+	if err != nil || len(u) != 2 || u[0].Username != "a" || u[0].FullName != "A" || u[0].ID != 1 || u[1].Username != "z" {
+		t.Fatal(u, err)
+	}
+}

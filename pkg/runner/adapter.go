@@ -1,7 +1,10 @@
 package runner
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -68,4 +71,36 @@ func (ClaudeAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 }
 func (CommandAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 	return classify(code, out, stderr)
+}
+
+func DiscoverCapabilities(agent AgentConfig) (models, efforts []string) {
+	models = append([]string{agent.DefaultModel}, agent.AvailableModels...)
+	efforts = append([]string{agent.DefaultEffort}, agent.AvailableEfforts...)
+	if agent.Adapter == "codex" {
+		if home, err := os.UserHomeDir(); err == nil {
+			var cache struct{ Models []struct{ Slug string } }
+			if data, err := os.ReadFile(filepath.Join(home, ".codex", "models_cache.json")); err == nil && json.Unmarshal(data, &cache) == nil {
+				for _, m := range cache.Models {
+					models = append(models, m.Slug)
+				}
+			}
+		}
+	}
+	if agent.Adapter == "codex" || agent.Adapter == "claude" {
+		efforts = append(efforts, "low", "medium", "high", "xhigh")
+	}
+	return uniqueOptions(models), uniqueOptions(efforts)
+}
+
+func uniqueOptions(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }

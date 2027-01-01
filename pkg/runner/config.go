@@ -21,16 +21,18 @@ type Config struct {
 	Agents                   []AgentConfig `json:"agents"`
 }
 type AgentConfig struct {
-	Name           string   `json:"name"`
-	Adapter        string   `json:"adapter"`
-	Roles          []string `json:"roles"`
-	MaxConcurrency int      `json:"max_concurrency"`
-	DefaultModel   string   `json:"default_model"`
-	DefaultEffort  string   `json:"default_effort"`
-	GiteaTokenEnv  string   `json:"gitea_token_env"`
-	Command        []string `json:"command"`
-	ExtraArgs      []string `json:"extra_args"`
-	TimeoutSeconds int      `json:"timeout_seconds"`
+	Name             string   `json:"name"`
+	Adapter          string   `json:"adapter"`
+	Roles            []string `json:"roles"`
+	MaxConcurrency   int      `json:"max_concurrency"`
+	DefaultModel     string   `json:"default_model"`
+	DefaultEffort    string   `json:"default_effort"`
+	AvailableModels  []string `json:"available_models,omitempty"`
+	AvailableEfforts []string `json:"available_efforts,omitempty"`
+	GiteaTokenEnv    string   `json:"gitea_token_env"`
+	Command          []string `json:"command"`
+	ExtraArgs        []string `json:"extra_args"`
+	TimeoutSeconds   int      `json:"timeout_seconds"`
 }
 
 var segment = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$`)

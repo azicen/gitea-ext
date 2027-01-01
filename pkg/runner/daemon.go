@@ -61,7 +61,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	var caps []domain.RunnerCapability
 	slots := map[string]chan struct{}{}
 	for _, a := range c.Agents {
-		caps = append(caps, domain.RunnerCapability{Agent: a.Name, Roles: a.Roles, MaxConcurrency: a.MaxConcurrency, DefaultModel: a.DefaultModel, DefaultEffort: a.DefaultEffort})
+		models, efforts := DiscoverCapabilities(a)
+		caps = append(caps, domain.RunnerCapability{AvailableModels: models, AvailableEfforts: efforts, Agent: a.Name, Roles: a.Roles, MaxConcurrency: a.MaxConcurrency, DefaultModel: a.DefaultModel, DefaultEffort: a.DefaultEffort})
 		slots[a.Name] = make(chan struct{}, a.MaxConcurrency)
 	}
 	if d.control.RegisterRunner(ctx, c.RunnerID, caps) != nil {

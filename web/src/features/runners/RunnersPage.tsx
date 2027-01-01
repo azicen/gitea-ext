@@ -1,18 +1,51 @@
 import type {PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
 import {ApiError} from "../../api/client";
-import {fetchRunners,fetchSlots,saveSlot,type AgentRunner,type AgentSlot} from "../../api/dispatch";
+import {fetchGiteaUsers,type GiteaUser,fetchRunners,fetchSlots,saveSlot,type AgentRunner,type AgentSlot} from "../../api/dispatch";
 
-function Settings({slot}:{slot?:AgentSlot}) {
+function Choice({name,current="",options=[]}:{name:string;current?:string;options?:string[]}) {
+  const [value,setValue]=useState(current);
+  const [custom,setCustom]=useState(false);
+  if(!options.length || custom)return <span className="slot-choice">
+    <input name={name} value={value} onChange={e=>setValue(e.target.value)}/>
+    {!!options.length && <button type="button" onClick={()=>setCustom(false)}>返回列表</button>}
+  </span>;
+  const choices=[...new Set(["",...options,value])];
+  return <select name={name} value={value} onChange={e=>{
+    if(e.target.selectedIndex===choices.length)setCustom(true);
+    else setValue(e.target.value);
+  }}>
+    {choices.map(v=><option key={v} value={v}>{v||"未设置"}</option>)}
+    <option value="__custom__">自定义…</option>
+  </select>;
+}
+
+function Settings({slot,users}:{slot?:AgentSlot;users:GiteaUser[]}) {
+  const [account,setAccount]=useState(slot?.gitea_username??"");
+  const [count,setCount]=useState(String(slot?.max_concurrency??1));
+  const step=(delta:number)=>setCount(String(Math.max(1,(Number(count)||0)+delta)));
   return <>
     <div className="slot-fields">
       {!slot && <label>槽位名<input name="name" required pattern=".*\S.*"/></label>}
-      <label>Gitea 绑定账号<input name="gitea_username" defaultValue={slot?.gitea_username}/></label>
-      <label>默认模型<input name="default_model" defaultValue={slot?.default_model}/></label>
-      <label>默认强度<input name="default_effort" defaultValue={slot?.default_effort}/></label>
+      <label>Gitea 绑定账号{users.length ? <select name="gitea_username" value={account} onChange={e=>setAccount(e.target.value)}>
+        <option value="">未绑定</option>
+        {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
+        {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.full_name && `（${u.full_name}）`}</option>)}
+      </select> : <input name="gitea_username" value={account} onChange={e=>setAccount(e.target.value)}/>}</label>
+      <label>默认模型<Choice name="default_model" current={slot?.default_model} options={slot?.available_models}/></label>
+      <label>默认强度<Choice name="default_effort" current={slot?.default_effort} options={slot?.available_efforts}/></label>
       {slot && <>
-        <label>最大并发<input type="number" required min="1" name="max_concurrency" defaultValue={slot.max_concurrency}/></label>
-        <label>优先级<input type="number" required name="priority" defaultValue={slot.priority}/></label>
+        <div className="slot-count">最大并发<span className="stepper">
+          <button type="button" aria-label="减少并发" disabled={Number(count)<=1} onClick={()=>step(-1)}>−</button>
+          <input aria-label="最大并发" type="number" required min="1" name="max_concurrency" value={count} onChange={e=>setCount(e.target.value)}/>
+          <button type="button" aria-label="增加并发" onClick={()=>step(1)}>+</button>
+        </span></div>
+        <label>优先级<select name="priority" defaultValue={slot.priority}>
+          <option value="10">高 (10)</option>
+          <option value="0">正常 (0)</option>
+          <option value="-10">低 (-10)</option>
+          {![10,0,-10].includes(slot.priority) && <option value={slot.priority}>当前 ({slot.priority})</option>}
+        </select></label>
       </>}
     </div>
     {slot && <div className="bar">
@@ -26,6 +59,13 @@ function Settings({slot}:{slot?:AgentSlot}) {
 }
 
 export function RunnersPage(_props:PageProps) {
+  const [users,setUsers]=useState<GiteaUser[]>([]);
+  const [formKey,setFormKey]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    fetchGiteaUsers().then(items=>{if(active)setUsers(items)});
+    return ()=>{active=false};
+  },[]);
   const [revision,refresh]=useState(0);
   const [data,setData]=useState<{runners:AgentRunner[];slots:AgentSlot[]}>();
   const [error,setError]=useState("");
@@ -64,7 +104,7 @@ export function RunnersPage(_props:PageProps) {
         gitea_username:field("gitea_username"),default_model:field("default_model"),default_effort:field("default_effort"),
         ...(slot && {roles,enabled:values.has("enabled"),priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))})
       });
-      if(!slot)form.reset();
+      if(!slot)setFormKey(k=>k+1);
       setMessage(name+" 已保存");
       refresh(v=>v+1);
     } catch(e){
@@ -95,14 +135,14 @@ export function RunnersPage(_props:PageProps) {
       <details>
         <summary>手动新增槽位</summary>
         <form onSubmit={e=>submit(e)}>
-          <Settings/>
+          <Settings key={formKey} users={users}/>
           <button disabled={saving || !data}>新增槽位</button>
         </form>
       </details>
       {data?.slots.map(s=><form key={s.name+":"+s.updated_at} onSubmit={e=>submit(e,s)}>
         <fieldset disabled={saving}>
           <legend><strong>{s.name}</strong> · 在线 Runner {s.online_runners} · 空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</legend>
-          <Settings slot={s}/>
+          <Settings users={users} slot={s}/>
           <button>保存</button>
         </fieldset>
       </form>)}

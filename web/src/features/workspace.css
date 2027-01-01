@@ -57,3 +57,13 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .slot-fields label { display:grid; min-width:0; gap:4px }
 .ws .slot-fields input { min-width:0 }
 .ws .chip.offline { background:#80808030; color:var(--muted) }
+
+.ws .slot-count { display:grid; gap:4px; min-width:0 }
+.ws .slot-fields :is(input,select,button) { box-sizing:border-box; min-width:0; height:34px; margin:0; border-radius:6px }
+.ws .slot-fields :is(input,select) { width:100%; padding:0 8px }
+.ws .slot-choice,.ws .stepper { display:flex; align-items:center; min-width:0; gap:5px }
+.ws .slot-choice button,.ws .stepper button { flex:none; white-space:nowrap; padding:0 8px }
+.ws .stepper button { width:34px; font-size:18px; line-height:1 }
+.ws .stepper input { text-align:center; appearance:textfield; font-variant-numeric:tabular-nums }
+.ws .stepper input::-webkit-inner-spin-button { appearance:none }
+.ws .stepper button:disabled { opacity:.45; cursor:default }

@@ -581,3 +581,31 @@ func (c *Client) CreateIssueComment(ctx context.Context, owner, repo string, ind
 	}
 	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", repoPath(owner, repo), index), auth, bytes.NewReader(b), nil)
 }
+
+type User struct {
+	ID       int64  `json:"id"`
+	Login    string `json:"login"`
+	Username string `json:"username"`
+	FullName string `json:"full_name"`
+}
+
+func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error) {
+	var result struct {
+		OK   bool
+		Data []User
+	}
+	if err := c.getJSON(ctx, "/api/v1/users/search?limit=100", auth, &result); err != nil {
+		return nil, err
+	}
+	if !result.OK {
+		return nil, fmt.Errorf("gitea user search failed")
+	}
+	users := result.Data
+	for i, u := range users {
+		if u.Username == "" {
+			users[i].Username = u.Login
+		}
+	}
+	sort.SliceStable(users, func(i, j int) bool { return users[i].Username < users[j].Username })
+	return users, nil
+}
