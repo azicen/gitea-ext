@@ -17,7 +17,8 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws button,.ws input,.ws select,.ws textarea { padding:6px 10px; font:inherit; line-height:1.4; background:var(--surface); border:1px solid var(--border); color:inherit; border-radius:6px; max-width:100% }
 .ws button { cursor:pointer; flex:none }
 .ws button:hover,.ws [aria-pressed=true],.ws .record[aria-pressed=true] { background:var(--doing-bg); border-color:var(--accent); color:var(--accent) }
-.ws button.primary,.ws fieldset button:first-of-type { background:#1a7f37; color:white }
+.ws button.primary,.ws fieldset button:first-of-type { background:#1a7f37; border-color:#1a7f37; color:white }
+.ws button.primary:hover { opacity:.92; background:#1a7f37; color:white }
 .ws :disabled { opacity:.6; cursor:default }
 .ws .bar,.ws .line { display:flex; gap:8px; align-items:center; margin-bottom:12px }
 .ws .bar { flex-wrap:wrap }
@@ -34,6 +35,7 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .chip { display:inline-block; margin:3px; border-radius:12px; padding:1px 8px; font-size:12px; background:var(--surface-alt) }
 .ws .chip.succeeded,.ws .chip.resolved { background:var(--done-bg); color:var(--done) }
 .ws .chip.running { color:var(--doing); background:var(--doing-bg) }
+.ws .chip.offline { background:#80808030; color:var(--text-muted) }
 .ws progress { width:100%; accent-color:var(--done); display:block; margin:4px 0 12px }
 .ws fieldset label { display:block; margin-bottom:10px }
 .ws fieldset :is(input,textarea,select) { display:block; width:100% }
@@ -53,17 +55,44 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
   .ws .split>div { max-height:28dvh }
   .ws { padding:8px }
 }
-.ws .slot-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); gap:12px; margin:10px 0 }
-.ws .slot-fields label { display:grid; min-width:0; gap:4px }
-.ws .slot-fields input { min-width:0 }
-.ws .chip.offline { background:#80808030; color:var(--muted) }
-
-.ws .slot-count { display:grid; gap:4px; min-width:0 }
+.ws .muted { color:var(--text-muted); font-size:13px }
+.ws .runners-head,.ws .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px }
+.ws .runners-head h3,.ws .section-head h3 { margin:0 }
+.ws .runner-list,.ws .slot-list { display:grid; gap:12px }
+.ws .runner-card { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:8px }
+.ws .runner-card-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.ws .runner-caps { display:flex; flex-wrap:wrap; gap:6px }
+.ws .slot-add { margin-bottom:14px; padding:10px 14px; border:1px dashed var(--border); border-radius:8px; background:var(--bg) }
+.ws .slot-add summary { cursor:pointer; font-weight:600; color:var(--accent) }
+.ws .slot-add-form { margin-top:10px }
+.ws .slot-add-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:10px }
+.ws .slot-card { padding:14px 16px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:12px }
+.ws .slot-card.slot-disabled { opacity:.72 }
+.ws .slot-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.ws .slot-card-title { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.ws .slot-card-title strong { font-size:15px; margin-right:4px }
+.ws .slot-card-actions { display:flex; align-items:center; gap:10px }
+.ws .switch-inline { display:inline-flex; align-items:center; gap:6px; cursor:pointer; margin:0 }
+.ws .switch-inline input { margin:0 }
+.ws .slot-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:10px; padding-top:10px; border-top:1px solid var(--border) }
+.ws .slot-meta-item { display:grid; gap:2px; min-width:0 }
+.ws .slot-meta-item small { font-size:12px; color:var(--text-muted) }
+.ws .slot-meta-item span { font-size:13.5px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .slot-edit-box { padding-top:12px; border-top:1px solid var(--border); display:grid; gap:12px }
+.ws .slot-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:12px }
+.ws .slot-fields label,.ws .slot-count { display:grid; gap:5px; min-width:0; margin:0 }
+.ws .slot-fields label>span,.ws .slot-count>span:first-child { font-size:12px; font-weight:600; color:var(--text-muted) }
 .ws .slot-fields :is(input,select,button) { box-sizing:border-box; min-width:0; height:34px; margin:0; border-radius:6px }
 .ws .slot-fields :is(input,select) { width:100%; padding:0 8px }
 .ws .slot-choice,.ws .stepper { display:flex; align-items:center; min-width:0; gap:5px }
-.ws .slot-choice button,.ws .stepper button { flex:none; white-space:nowrap; padding:0 8px }
+.ws .slot-choice button,.ws .stepper button { flex:none; white-space:nowrap; padding:0 8px; background:var(--surface); color:var(--text) }
 .ws .stepper button { width:34px; font-size:18px; line-height:1 }
 .ws .stepper input { text-align:center; appearance:textfield; font-variant-numeric:tabular-nums }
 .ws .stepper input::-webkit-inner-spin-button { appearance:none }
 .ws .stepper button:disabled { opacity:.45; cursor:default }
+.ws .slot-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border) }
+.ws .role-group { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.ws .role-label { font-size:12px; font-weight:600; color:var(--text-muted); margin-right:2px }
+.ws .role-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); cursor:pointer; font-size:13px; margin:0; user-select:none }
+.ws .role-pill:has(input:checked) { border-color:var(--accent); background:var(--doing-bg); color:var(--accent); font-weight:500 }
+.ws .role-pill input { width:auto; margin:0; accent-color:var(--accent) }

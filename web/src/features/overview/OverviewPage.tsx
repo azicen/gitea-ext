@@ -3,7 +3,7 @@ import {listRulings} from "../../api/ruling";
 import {useState} from "react";
 import {listDispatches,fetchSlots,saveSlot} from "../../api/dispatch";
 import type {DagGraph} from "../dag/types";
-import {Run,useLoad,type PageProps} from "../shared";
+import {formatRole,Run,useLoad,type PageProps} from "../shared";
 
 function SlotPanel({jump}:Pick<PageProps,"jump">) {
   const [revision,refresh]=useState(0);
@@ -29,11 +29,11 @@ function SlotPanel({jump}:Pick<PageProps,"jump">) {
     {slots.data?.length===0 && "暂无已注册槽位，启动 gitea-ext-runner 后将自动注册"}
     {slots.data?.map(slot=><div className="line" key={slot.name}>
       <strong>{slot.name}{slot.gitea_username && slot.gitea_username!==slot.name && ' @'+slot.gitea_username}</strong>
-      {slot.roles.map(role=><code key={role}>{role}</code>)}
+      {slot.roles.map(role=><span className="chip" key={role}>{formatRole(role)}</span>)}
       <span>在线 Runner {slot.online_runners} · 空闲 {slot.free} · 占用 {slot.occupied}/{slot.max_concurrency}</span>
       <span>默认模型 {slot.default_model||"—"} · 强度 {slot.default_effort||"—"}</span>
-      <label><input type="checkbox" role="switch" checked={slot.enabled} disabled={saving}
-        aria-label={"启用 "+slot.name} onChange={e=>toggle(slot.name,e.target.checked)}/>启用</label>
+      <label className="switch-inline"><input type="checkbox" role="switch" checked={slot.enabled} disabled={saving}
+        aria-label={"启用 "+slot.name} onChange={e=>toggle(slot.name,e.target.checked)}/><span>启用</span></label>
     </div>)}
   </section>;
 }

@@ -74,3 +74,14 @@ const labelNames = new Map([
 export function formatLabel(name: string): string {
   return labelNames.get(name.trim().toLowerCase()) ?? name;
 }
+
+const roleNames = new Map([
+  ["executor", "执行者"],
+  ["arbiter", "裁决者"],
+  ["reviewer", "审查者"],
+  ["planner", "规划者"],
+]);
+
+export function formatRole(role: string): string {
+  return roleNames.get(role.trim().toLowerCase()) ?? role;
+}
