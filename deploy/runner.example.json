@@ -1,64 +1,59 @@
 {
   "runner_id": "runner-01",
   "control_plane_url": "https://git.example.com/_ext/dag",
-  "agents": [
+  "harnesses": [
     {
-      "name": "agent-codex",
+      "name": "codex",
       "adapter": "codex",
-      "available_models": ["gpt-5-codex"],
-      "available_efforts": ["medium", "high"],
-      "roles": [
-        "executor"
+      "available_models": [
+        "gpt-5-codex"
+      ],
+      "available_efforts": [
+        "medium",
+        "high"
       ],
       "gitea_token_env": "GITEA_TOKEN_CODEX"
     },
     {
-      "name": "agent-claude",
+      "name": "claude",
       "adapter": "claude",
-      "roles": [
-        "executor"
-      ],
       "gitea_token_env": "GITEA_TOKEN_CLAUDE"
     },
     {
-      "name": "agent-opencode",
+      "name": "opencode",
       "adapter": "acp",
-      "default_model": "anthropic/claude-sonnet-5-5",
-      "default_effort": "high",
-      "roles": [
-        "executor",
-        "reviewer"
-      ],
       "gitea_token_env": "GITEA_TOKEN_OPENCODE",
       "command": [
         "opencode",
         "acp"
+      ],
+      "available_models": [
+        "anthropic/claude-sonnet-5-5"
+      ],
+      "available_efforts": [
+        "high"
       ]
     },
     {
-      "name": "agent-kimi",
+      "name": "kimi",
       "adapter": "command",
-      "roles": [
-        "executor"
-      ],
       "gitea_token_env": "GITEA_TOKEN_KIMI",
       "command": [
         "kimi"
       ]
     },
     {
-      "name": "agent-acp",
+      "name": "agy",
       "adapter": "acp",
-      "command": ["agy", "acp"],
-      "roles": ["executor", "reviewer"],
+      "command": [
+        "agy",
+        "acp"
+      ],
       "gitea_token_env": "GITEA_TOKEN_ACP"
     },
     {
-      "name": "arbiter-copilot",
+      "name": "copilot",
       "adapter": "command",
-      "roles": [
-        "arbiter"
-      ],
       "gitea_token_env": "GITEA_TOKEN_COPILOT",
       "command": [
         "copilot"

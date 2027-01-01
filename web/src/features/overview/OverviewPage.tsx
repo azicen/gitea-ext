@@ -1,24 +1,24 @@
 import {apiRequest} from "../../api/client";
 import {listRulings} from "../../api/ruling";
-import {listDispatches,fetchSlots} from "../../api/dispatch";
+import {listDispatches,fetchAgents} from "../../api/dispatch";
 import type {DagGraph} from "../dag/types";
 import {formatTier,formatRole,Run,useLoad,type PageProps} from "../shared";
 
-function SlotPanel({jump}:Pick<PageProps,"jump">) {
-  const slots=useLoad("slots",fetchSlots);
+function AgentPanel({jump}:Pick<PageProps,"jump">) {
+  const agents=useLoad("agents",fetchAgents);
   return <section>
     <div className="section-head"><h3>可用智能体</h3><button onClick={()=>jump("runners")}>管理运行器</button></div>
-    {slots.notice}
-    {slots.data?.length===0 && <p className="muted">暂无已注册智能体，启动 gitea-ext-runner 后将自动注册</p>}
-    {!!slots.data?.length && <div className="slot-overview">
-      {slots.data.map(slot=><div className="slot-overview-row" key={slot.name}>
-        <strong className="slot-overview-name">{slot.name}{slot.gitea_username && slot.gitea_username!==slot.name && ` @${slot.gitea_username}`}</strong>
-        <span className="slot-overview-roles">{slot.roles.map(role=><span className="chip" key={role}>{formatRole(role)}</span>)}
-          <small>难度：{slot.tiers.map(formatTier).join("/")}</small>
+    {agents.notice}
+    {agents.data?.length===0 && <p className="muted">暂无智能体，请在运行器页面新增智能体</p>}
+    {!!agents.data?.length && <div className="agent-overview">
+      {agents.data.map(agent=><div className="agent-overview-row" key={agent.name}>
+        <strong className="agent-overview-name">{agent.name}{agent.gitea_username && ` @${agent.gitea_username}`}</strong>
+        <span className="agent-overview-roles">{agent.roles.map(role=><span className="chip" key={role}>{formatRole(role)}</span>)}
+          <small>难度：{agent.tiers.map(formatTier).join("/")}</small>
         </span>
-        <span className="muted">在线 Runner {slot.online_runners} · 空闲 {slot.free} · 占用 {slot.occupied}/{slot.max_concurrency}</span>
-        <span className="muted">默认模型 {slot.default_model||"—"} · 强度 {slot.default_effort||"—"}</span>
-        <span className="slot-overview-status"><span className={"chip "+(slot.enabled?"succeeded":"offline")}>{slot.enabled?"已启用":"已暂停"}</span></span>
+        <span className="muted">在线 Runner {agent.online_runners} · 空闲 {agent.free} · 占用 {agent.occupied}/{agent.max_concurrency}</span>
+        <span className="muted">{agent.harness} · {agent.model||"—"} · {agent.effort||"—"}</span>
+        <span className="agent-overview-status"><span className={"chip "+(agent.enabled?"succeeded":"offline")}>{agent.enabled?"已启用":"已暂停"}</span></span>
       </div>)}
     </div>}
   </section>;
@@ -79,6 +79,6 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
       {runs.data?.slice(0,5).map(run=><div className="line" key={run.id}><Run run={run}/></div>)}
       <button onClick={()=>jump("dispatches")}>查看全部派发</button>
     </section>
-    <SlotPanel jump={jump}/>
+    <AgentPanel jump={jump}/>
   </>;
 }

@@ -38,7 +38,7 @@ func NewDaemon(c Config, ex Executor) (*Daemon, error) {
 		l.WorkRoot = c.WorkRoot
 		l.GiteaBaseURL = c.GiteaBaseURL
 		l.TokenEnvs = append(l.TokenEnvs, c.RunnerTokenEnv)
-		for _, a := range c.Agents {
+		for _, a := range c.Harnesses {
 			l.TokenEnvs = append(l.TokenEnvs, a.GiteaTokenEnv)
 		}
 	}
@@ -59,16 +59,16 @@ func ticks(ctx context.Context, interval time.Duration, f func()) {
 }
 func (d *Daemon) Run(ctx context.Context) error {
 	c := d.cfg
-	var caps []domain.RunnerCapability
-	slots := map[string]chan struct{}{}
+	var caps []domain.RunnerHarness
+	semaphores := map[string]chan struct{}{}
 	tokenEnvs := []string{c.RunnerTokenEnv}
-	for _, a := range c.Agents {
+	for _, a := range c.Harnesses {
 		tokenEnvs = append(tokenEnvs, a.GiteaTokenEnv)
 	}
-	for _, a := range c.Agents {
+	for _, a := range c.Harnesses {
 		models, efforts := discoverCapabilities(a, tokenEnvs)
-		caps = append(caps, domain.RunnerCapability{AvailableModels: models, AvailableEfforts: efforts, Agent: a.Name, Tiers: a.Tiers, Roles: a.Roles, MaxConcurrency: a.MaxConcurrency, DefaultModel: a.DefaultModel, DefaultEffort: a.DefaultEffort})
-		slots[a.Name] = make(chan struct{}, a.MaxConcurrency)
+		caps = append(caps, domain.RunnerHarness{AvailableModels: models, AvailableEfforts: efforts, Name: a.Name, Adapter: a.Adapter, MaxConcurrency: a.MaxConcurrency})
+		semaphores[a.Name] = make(chan struct{}, a.MaxConcurrency)
 	}
 	if d.control.RegisterRunner(ctx, c.RunnerID, caps) != nil {
 		return errors.New("runner registration failed")
@@ -83,8 +83,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	})
 	poll := func() {
 		var free []string
-		for _, a := range c.Agents {
-			if s := slots[a.Name]; len(s) < cap(s) {
+		for _, a := range c.Harnesses {
+			if s := semaphores[a.Name]; len(s) < cap(s) {
 				free = append(free, a.Name)
 			}
 		}
@@ -92,15 +92,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 			return
 		}
 		v, e := d.control.ClaimDispatch(ctx, c.RunnerID, free, c.LeaseSeconds)
-		if e != nil && e != ErrSlotBusy {
+		if e != nil && e != ErrAgentBusy {
 			log.Print("claim failed")
 		}
-		if e != nil || v == nil || !slices.Contains(free, v.AgentName) {
+		if e != nil || v == nil || !slices.Contains(free, v.Harness) {
 			return
 		}
-		for _, a := range c.Agents {
-			if a.Name == v.AgentName {
-				s := slots[a.Name]
+		for _, a := range c.Harnesses {
+			if a.Name == v.Harness {
+				s := semaphores[a.Name]
 				s <- struct{}{}
 				wg.Go(func() { defer func() { <-s }(); d.execute(ctx, a, v) })
 				return
@@ -112,7 +112,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	wg.Wait()
 	return nil
 }
-func (a AgentConfig) adapter() Adapter {
+func (a HarnessConfig) adapter() Adapter {
 	switch a.Adapter {
 	case "codex":
 		return CodexAdapter{a.ExtraArgs}
@@ -122,7 +122,7 @@ func (a AgentConfig) adapter() Adapter {
 		return CommandAdapter{a.Command, a.ExtraArgs}
 	}
 }
-func (d *Daemon) execute(parent context.Context, a AgentConfig, v *domain.DispatchRun) {
+func (d *Daemon) execute(parent context.Context, a HarnessConfig, v *domain.DispatchRun) {
 	start := time.Now()
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -171,7 +171,7 @@ func (d *Daemon) execute(parent context.Context, a AgentConfig, v *domain.Dispat
 		}
 	}
 }
-func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchRun, api *gitea.Client, token string, advance func(string) bool) payload {
+func (d *Daemon) perform(ctx context.Context, a HarnessConfig, v *domain.DispatchRun, api *gitea.Client, token string, advance func(string) bool) payload {
 	branch := v.Branch
 	if branch == "" {
 		branch = fmt.Sprintf("agent/%s/dispatch-%d", a.Name, v.ID)
@@ -183,7 +183,7 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 	fail := func(msg string) payload {
 		return payload{"status": "failed", "stage": stage, "output_md": msg, "branch": branch}
 	}
-	if !slices.Contains(a.Roles, v.Role) || !segment.MatchString(v.Owner) || !segment.MatchString(v.Repo) {
+	if (v.Role != "executor" && !IsReadOnlyRole(v.Role)) || !segment.MatchString(v.Owner) || !segment.MatchString(v.Repo) {
 		return fail("Invalid dispatch")
 	}
 	auth := gitea.AuthHeaders{}
@@ -245,7 +245,7 @@ func (d *Daemon) perform(ctx context.Context, a AgentConfig, v *domain.DispatchR
 			prompt += "\nDiff from base:\n" + diff
 		}
 	}
-	req := TaskRequest{v.ID, v.Owner, v.Repo, v.Role, dir, prompt, cmp.Or(v.ModelName, a.DefaultModel), cmp.Or(v.Effort, a.DefaultEffort), seconds(a.TimeoutSeconds), v.IssueNumbers}
+	req := TaskRequest{v.ID, v.Owner, v.Repo, v.Role, dir, prompt, v.ModelName, v.Effort, seconds(a.TimeoutSeconds), v.IssueNumbers}
 	run, stop := context.WithTimeout(ctx, req.Timeout)
 	var result TaskResult
 	if local, ok := d.executor.(*LocalProcessExecutor); ok && a.Adapter == "acp" {

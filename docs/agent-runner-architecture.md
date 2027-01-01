@@ -10,8 +10,8 @@
 
 | 层次 | 所在位置 | 职责 | 明确边界（不碰什么） |
 |---|---|---|---|
-| **控制面（Gitea + `gitea-ext`）** | 服务端 / K8s | 工单、DAG 依赖图、五态独占标签双向同步、Agent 槽位池、裁决中心、派发档案 | 不保存、不接触任何大模型 API Key 或 OAuth 登录态 |
-| **调度层（主代理 / 自动调度器）** | 聊天主代理或轻量服务 | 查询 `ready` 任务与空闲槽位、入队/派发、验收推进 | 不直接编写大段业务代码 |
+| **控制面（Gitea + `gitea-ext`）** | 服务端 / K8s | 工单、DAG 依赖图、五态独占标签双向同步、智能体配置、裁决中心、派发档案 | 不保存、不接触任何大模型 API Key 或 OAuth 登录态 |
+| **调度层（主代理 / 自动调度器）** | 聊天主代理或轻量服务 | 查询 `ready` 任务与空闲并发容量、入队/派发、验收推进 | 不直接编写大段业务代码 |
 | **执行面（Agent Runner）** | 开发机 / 容器 / K8s Job | 领单占槽、准备隔离工作区、通过统一 Adapter 调用 CLI、执行确定性收尾（commit/push/PR/写裁决） | 外层持有对应角色的 Gitea Token；子代理沙箱不接触 Gitea Token |
 | **Agent 实例（CLI）** | 独立 worktree / 容器 | 在受限工作区内完成编码、测试、审查或只读裁决 | 不直接操作其他任务目录，不靠 prompt 保证 PR 与状态流转 |
 
@@ -28,7 +28,7 @@ flowchart TD
     Human["1. 人类 + 规划 Agent（聊需求、拆任务）"] -->|"创建 Milestone / Issue / 依赖连线"| Gitea["2. Gitea + 调度台（唯一真值）"]
     Gitea -->|"自动推导无未完成前置任务为 可执行"| Scheduler["3. 调度器"]
 
-    Scheduler -->|"查询 /api/v1/ready 与空闲槽位"| Dispatch["占槽 + 指派 agent-xxx + 挂 进行中 + 记派发档案"]
+    Scheduler -->|"查询 /api/v1/ready 与空闲并发容量"| Dispatch["占槽 + 指派 agent-xxx + 挂 进行中 + 记派发档案"]
     Dispatch -->|"开独立 worktree / 容器"| Worker["4. 执行小 Loop（Agent Runner）"]
 
     Worker -->|"验收通过并合并 PR"| Done["Gitea 自动关单 -> Webhook 翻 已完成 & 解锁下游"]
@@ -56,7 +56,7 @@ flowchart LR
     A["1. coding（Agent 改代码 + 本地测试）"] -->|"测试失败 / 无改动"| F1["failed（不推代码，写失败评论）"]
     A -->|"测试通过"| B["2. pushing（外层 commit & push 分支）"]
     B -->|"网络失败可重试"| C["3. pr_creating（先查后建 PR，正文带 Closes #N）"]
-    C -->|"失败可续跑（不重跑 Agent）"| D["4. pr_open（记录 pr_number，释放槽位）"]
+    C -->|"失败可续跑（不重跑 Agent）"| D["4. pr_open（记录 pr_number，释放并发容量）"]
     D -->|"CI 失败 / Review 打回"| A
     D -->|"PR 合并"| E["Gitea 自动关单 -> Webhook 翻 已完成 & 解锁下游"]
 ```
@@ -64,20 +64,20 @@ flowchart LR
 关键兜底设计：
 - **提交信息与 PR 正文分工**：Agent 在结束输出中按约定提供 `COMMIT_MESSAGE: <type>: <摘要>` 与改动摘要；外层 Runner 校验合法后采用（缺失或超长/格式异常时自动回退到工单标题模板），并由外层确定性拼装 PR 正文的 `Closes #N` 与最终 Squash Merge 提交标题，既保留 Agent 总结能力又确保 100% 触发自动关单。
 - **幂等建 PR**：创建前先按分支名查询是否已有打开的 PR，已存在则直接复用其 `pr_number`。
-- **提 PR 不等于完成**：PR 提交后立即释放 Agent 槽位，但工单不提前标 `done`；只有 PR 真正合并后，由 Gitea 原生 `Closes #N` 自动关单并触发 Webhook 解锁下游，防止半成品提前放行下游任务。
+- **提 PR 不等于完成**：PR 提交后立即释放 Agent 并发容量，但工单不提前标 `done`；只有 PR 真正合并后，由 Gitea 原生 `Closes #N` 自动关单并触发 Webhook 解锁下游，防止半成品提前放行下游任务。
 - **返工复用分支**：CI 失败或 Review 打回时，在同一分支追加 commit 推送，原 PR 自动更新，不产生孤儿 PR。
-- **租约防卡死**：运行中的 `dispatch_run` 定期发送心跳，超时未续租自动标 `failed` 并释放槽位。
+- **租约防卡死**：运行中的 `dispatch_run` 定期发送心跳，超时未续租自动标 `failed` 并释放并发容量。
 
 ### 2.3 裁决小 Loop（只读隔离 + 拍板自动解锁 + 熔断）
 
 ```mermaid
 flowchart TD
-    Trigger["触发：验收有疑问 / Agent 声明遇阻 / 连续失败"] --> Claim["领只读裁决者槽位（并发 1）"]
+    Trigger["触发：验收有疑问 / Agent 声明遇阻 / 连续失败"] --> Claim["领只读裁决者并发容量（并发 1）"]
     Claim --> Run["只读沙箱运行（输入工单 + diff/日志 + 历史裁决）"]
     Run --> Write["外层写入裁决中心生成不可篡改 R# + 工单贴摘要评论"]
     Write --> Judge{"能否自行裁决？"}
 
-    Judge -->|"能（且未超同单上限）"| Self["标 自行裁决 -> 释放槽位 -> 带 R# 上下文重新入队"]
+    Judge -->|"能（且未超同单上限）"| Self["标 自行裁决 -> 释放并发容量 -> 带 R# 上下文重新入队"]
     Judge -->|"不能 / 触及需确认事项 / 同单超 2 次裁决"| NeedUser["标 待我拍板（红点 +1）+ 工单自动挂 阻塞"]
 
     NeedUser -->|"人类在裁决中心提交拍板"| Decide["裁决标 已采纳 -> 撤掉 阻塞 -> 自动重算翻回 可执行"]
@@ -131,7 +131,7 @@ flowchart TD
 
 ### 3.1 Gitea 独立账号（按 Agent 角色，不按模型版本）
 - 为固定常驻 Agent 建立独立 Gitea 账号（如 `agent-codex`、`agent-kimi`、`agent-claude`、`agent-agy`、`arbiter-copilot`），不随模型版本升级而重建账号。
-- 收益：原生「指派人（Assignee）」可直接映射槽位占用；评论、PR、Commit 审计时间线天然清晰；裁决者账号在平台层只授予只读代码 + 评论权限。
+- 收益：原生「指派人（Assignee）」可直接映射并发容量占用；评论、PR、Commit 审计时间线天然清晰；裁决者账号在平台层只授予只读代码 + 评论权限。
 - 各个 Agent 对应的 Gitea PAT 由外层调度器 / Runner 代管，不暴露给子代理沙箱。
 
 ### 3.2 声明式角色与能力表（`role` + Capabilities）
@@ -147,22 +147,19 @@ flowchart TD
 
 ---
 
-## 4. Agent 槽位池（`agent_slots`）与 Runner 注册制
+## 4. 三层模型：运行器（Runner）→ Harness → 智能体（Agent）
 
-槽位与 Runner 状态持久化在 `gitea-ext` 的 SQLite 中，不依赖任何客户端内存状态：
+系统彻底拆分 **物理机器（Runner）**、**底层工具壳（Harness）** 与 **数字员工身份（Agent / Gitea 账号）**，三者状态持久化在 `gitea-ext` 的 SQLite 中：
 
-- **Runner 注册与心跳（控制面防腐层）**：
-  - `gitea-ext` 只认标准派发协议，不关心 `gitea-ext-runner` 运行在什么环境。
-  - 每个 `gitea-ext-runner` 守护进程启动时向 `gitea-ext` 注册自身 `runner_id` 与能力清单（可用 `agent`、支持的 `roles`、单机并发上限、默认 `model`/`effort`），并定期发心跳保活；心跳超时自动标记离线，不再派单。
-  - **部署拓扑完全自由、支持混部**：
-    - 本机跑 1 个 `gitea-ext-runner` 管理多个本地 CLI（适合 OAuth 订阅登录）；
-    - K8s 中 1 个统一大容器内置多种 Agent；
-    - K8s 中每种 Agent 拆成独立容器（各自仅挂载自身凭据）；
-    - 本机 Runner 与 K8s Runner 同时在线混部，按各自声明的 Agent 能力自动领单。
-- **槽位表 `agent_slots`**：`name`、`roles`（支持的角色列表）、`max_concurrency`（默认 1）、`enabled`（额度耗尽可一键暂停）、`default_model`、`default_effort`、`priority`。
-- **实时空闲计算**：
-  `free_slots = max_concurrency - COUNT(dispatch_runs WHERE agent_name = X AND status = 'running')`
-- **原子领单占槽**：在 SQLite 事务内校验 `running < max_concurrency` 且 Runner 在线后再将任务切为 `running`（满额返回 `409 Conflict`），彻底避免并发抢槽。
+- **运行器（Runner，`agent_runners`）**：
+  - 每个 `gitea-ext-runner` 守护进程启动时向控制面注册自身 `runner_id` 与本机已安装的 **Harness 清单**（`name`、`adapter`、`max_concurrency`、自动探测的 `available_models` 与 `available_efforts`），并定期心跳保活。
+  - **部署拓扑完全自由、支持混部**：本机 Runner 与 K8s 容器 Runner 可同时在线，各自只声明自己装了哪些 Harness，不关心业务角色、难度或 Gitea 账号。
+- **Harness（运行壳，如 `codex` / `claude` / `opencode` / `agy`）**：
+  - 由在线 Runner 聚合出当前可用的 Harness 列表、总并发容量与各 Harness 专属的可选模型/强度列表（不同 Harness 可选模型互相隔离）。
+- **智能体（Agent，`agents` 表，对应 Gitea 账号）**：
+  - 每个智能体对应一个 Gitea 账号身份（`gitea_username`），在网页端配置：选用的 `harness`、从该 Harness 可选列表中级联选择的 `model` 与 `effort`、承担的 `roles`（执行者/审查者/裁决者/规划者）、承接的 `tiers`（简单/中等/困难）、`max_concurrency`、`priority` 与 `enabled`。
+  - 同一个在线 Harness（例如 `opencode`）可同时派生多个不同 Gitea 账号的智能体（例如便宜模型的简单执行者 + 旗舰模型的困难审查者）。
+- **原子领单占槽**：Runner 仅上报本机当前仍有空闲并发的 Harness 列表；控制面在 SQLite 事务内匹配已启用且有空闲并发、角色/难度/Harness 均吻合的智能体（按 `priority DESC, name ASC`），原子占槽后下发对应的 `harness`、`model`、`effort` 给 Runner 执行。
 
 ---
 
@@ -181,7 +178,7 @@ flowchart TD
 - `timeout`：单次执行超时时间
 
 **模型与思考强度三层覆盖优先级**：
-1. 槽位默认配置（`agent_slots.default_model` / `default_effort`）
+1. 智能体配置（`agents.model` / `agents.effort`）
 2. 角色或任务档位策略（可选）
 3. 单次派发显式指定（最高优先级）
 
@@ -212,6 +209,6 @@ flowchart TD
 ## 7. 分阶段落地路线
 
 - **Phase 1（已完成）**：Gitea + `gitea-ext` 调度台、活动网络图、五态独占标签双向自动同步、裁决中心、派发档案。
-- **Phase 2（控制面补齐）**：`agent_slots` 槽位池表与管理接口、原子占槽/领单/心跳 API、总控面板槽位状态卡片、裁决中心「提交拍板」自动撤掉工单阻塞并触发重算。
-- **Phase 3（执行面 MVP）**：轻量 `AgentRunner`（先支持本机 `git worktree` + 统一 Adapter + 幂等 push/PR 收尾小 Loop + 额度耗尽自动暂停槽位）。
+- **Phase 2（控制面补齐）**：`agents` 智能体表与管理接口、原子占槽/领单/心跳 API、总控面板并发容量状态卡片、裁决中心「提交拍板」自动撤掉工单阻塞并触发重算。
+- **Phase 3（执行面 MVP）**：轻量 `AgentRunner`（先支持本机 `git worktree` + 统一 Adapter + 幂等 push/PR 收尾小 Loop + 额度耗尽自动暂停并发容量）。
 - **Phase 4（按需增强）**：容器 / K8s 一次性 Job 执行后端、API 代理网关与短效虚拟 Key、单任务费用统计与自动调度开关。

@@ -58,6 +58,7 @@ type DispatchRun struct {
 	Repo         string     `json:"repo"`
 	Title        string     `json:"title"`
 	RunKey       string     `json:"run_key"`
+	Harness      string     `json:"harness"`
 	AgentName    string     `json:"agent_name"`
 	ModelName    string     `json:"model_name"`
 	Status       string     `json:"status"`

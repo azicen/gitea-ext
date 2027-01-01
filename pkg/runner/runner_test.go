@@ -110,7 +110,7 @@ func TestDaemon(t *testing.T) {
 						t.Error("unexpected claim")
 					}
 					claimed = true
-					enc.Encode(payload{"id": 1, "agent_name": "test", "owner": "a", "repo": "b", "role": role, "issue_numbers": []int{8}})
+					enc.Encode(payload{"id": 1, "agent_name": "worker", "harness": "test", "owner": "a", "repo": "b", "role": role, "issue_numbers": []int{8}})
 				case "GET /repos/a/b":
 					enc.Encode(payload{"default_branch": "main"})
 				case "GET /repos/a/b/pulls":
@@ -143,7 +143,7 @@ func TestDaemon(t *testing.T) {
 				}
 			}))
 			f := &fakeExecutor{}
-			d, e := NewDaemon(Config{PollIntervalSeconds: 1, RunnerID: "test", ControlPlaneURL: srv.URL, Agents: []AgentConfig{{Name: "test", Adapter: "codex", Roles: []string{role}}}}, f)
+			d, e := NewDaemon(Config{PollIntervalSeconds: 1, RunnerID: "test", ControlPlaneURL: srv.URL, Harnesses: []HarnessConfig{{Name: "test", Adapter: "codex"}}}, f)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -206,7 +206,7 @@ func TestWorktree(t *testing.T) {
 }
 func TestConfig(t *testing.T) {
 	c, e := LoadConfig("../../deploy/runner.example.json")
-	if e != nil || len(c.Agents) != 6 || c.GiteaBaseURL != "https://git.example.com" || c.Agents[0].TimeoutSeconds != 900 || c.LeaseSeconds != 120 {
+	if e != nil || len(c.Harnesses) != 6 || c.GiteaBaseURL != "https://git.example.com" || c.Harnesses[0].TimeoutSeconds != 900 || c.LeaseSeconds != 120 {
 		t.Fatal("config defaults", e)
 	}
 }

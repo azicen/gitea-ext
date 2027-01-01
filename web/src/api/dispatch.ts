@@ -5,7 +5,7 @@ export type DispatchRun = Repository & {
   id:number; run_key:string; title:string; agent_name:string; model_name:string;
   rework_round:number; preferred_agent:string; exclude_agent:string;
   review_verdict:""|"approved"|"changes_requested"; merge_sha:string;
-  tier?:string; role:string; effort:string; runner_id:string; branch:string; pr_number:number; pr_url:string; stage:string; lease_expires_at:string|null;
+  harness:string; tier?:string; role:string; effort:string; runner_id:string; branch:string; pr_number:number; pr_url:string; stage:string; lease_expires_at:string|null;
   status:DispatchStatus; prompt_md:string; output_md:string; duration_ms:number;
   issue_numbers:number[]; started_at:string; finished_at:string|null;
   created_at:string; updated_at:string;
@@ -22,19 +22,21 @@ export const updateDispatch=(id:number,patch:Patch)=>write<DispatchRun>(path+"/"
 export type GiteaUser = {username:string; full_name:string};
 export const fetchGiteaUsers=()=>list<GiteaUser>("api/v1/gitea/users",{}).catch(()=>[]);
 
-export type AgentSlot = {
-  available_models?:string[];
-  available_efforts?:string[];
+export type Agent = {
+  harness:string; created_at:string;
   name:string; gitea_username:string; roles:string[]; tiers:string[]; max_concurrency:number; enabled:boolean;
-  default_model:string; default_effort:string; priority:number;
+  model:string; effort:string; priority:number;
   occupied:number; free:number; online_runners:number; updated_at:string;
 };
-export type RunnerCapability = Pick<AgentSlot,"roles"|"max_concurrency"|"default_model"|"default_effort"|"available_models"|"available_efforts"> & {agent:string; tiers?:string[]};
+export type RunnerHarness = {name:string; adapter:string; max_concurrency:number; available_models?:string[]; available_efforts?:string[]};
+export type HarnessInfo = Omit<RunnerHarness,"max_concurrency"> & {online_runners:number; total_capacity:number; occupied:number; free:number};
+export const fetchHarnesses=()=>list<HarnessInfo>("api/v1/harnesses",{});
+export const deleteAgent=(name:string)=>apiRequest<void>("api/v1/agents/"+encodeURIComponent(name),{method:"DELETE"});
 export type AgentRunner = {
-  runner_id:string; online:boolean; last_heartbeat_at:string; capabilities:RunnerCapability[];
+  runner_id:string; online:boolean; last_heartbeat_at:string; harnesses:RunnerHarness[]; created_at:string; updated_at:string;
 };
 export const fetchRunners=()=>list<AgentRunner>("api/v1/runners",{});
-export const fetchSlots=()=>list<AgentSlot>("api/v1/slots",{});
-export const saveSlot=(name:string,patch:Partial<Pick<AgentSlot,
-  "gitea_username"|"tiers"|"roles"|"max_concurrency"|"enabled"|"default_model"|"default_effort"|"priority">>)=>
-  write<AgentSlot>("api/v1/slots/"+encodeURIComponent(name),patch,"PUT");
+export const fetchAgents=()=>list<Agent>("api/v1/agents",{});
+export const saveAgent=(name:string,patch:Partial<Pick<Agent,
+  "harness"|"gitea_username"|"tiers"|"roles"|"max_concurrency"|"enabled"|"model"|"effort"|"priority">>)=>
+  write<Agent>("api/v1/agents/"+encodeURIComponent(name),patch,"PUT");

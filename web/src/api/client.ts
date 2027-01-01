@@ -17,6 +17,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     const data = await response.json().catch(() => null);
     throw new ApiError(response.status, data?.error || "请求失败 " + response.status);
   }
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 

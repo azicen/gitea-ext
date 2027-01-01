@@ -22,7 +22,7 @@ func TestBusyResponse(t *testing.T) {
 	defer gorm.Close(db)
 	ctx := t.Context()
 	s := domain.NewService(infras.NewRepository(db))
-	if err := s.UpsertSlot(ctx, domain.AgentSlot{Name: "a", Roles: []string{"executor"}, MaxConcurrency: 1, Enabled: false}); err != nil {
+	if err := s.UpsertAgent(ctx, domain.Agent{Harness: "a", Tiers: []string{"medium"}, Name: "a", Roles: []string{"executor"}, MaxConcurrency: 1, Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Create(ctx, domain.CreateInput{Owner: "a", Repo: "b", Title: "work", Status: "queued"}); err != nil {
@@ -32,7 +32,7 @@ func TestBusyResponse(t *testing.T) {
 	auth.SetRunnerToken("secret")
 	h := server.NewHandler(config.Config{}, nil)
 	interfaces.NewController(s, auth).Register(h)
-	req := httptest.NewRequest("POST", "/api/v1/dispatches/claim", strings.NewReader(`{"runner_id":"r","agents":["a"]}`))
+	req := httptest.NewRequest("POST", "/api/v1/dispatches/claim", strings.NewReader(`{"runner_id":"r","harnesses":["a"]}`))
 	req.Header.Set("Authorization", "Bearer secret")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -49,7 +49,7 @@ type identity struct {
 func (i identity) VerifyCaller(context.Context, gitea.AuthHeaders) (gitea.CallerIdentity, error) {
 	return gitea.CallerIdentity{Authenticated: true, IsAdmin: i.admin}, nil
 }
-func TestSlotAccount(t *testing.T) {
+func TestAgentAccount(t *testing.T) {
 	db, err := gorm.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestSlotAccount(t *testing.T) {
 	defer gorm.Close(db)
 	s := domain.NewService(infras.NewRepository(db))
 	register := func() {
-		if err := s.RegisterRunner(t.Context(), "r", []domain.RunnerCapability{{Agent: "a"}}); err != nil {
+		if err := s.RegisterRunner(t.Context(), "r", []domain.RunnerHarness{{Name: "cli"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,11 +75,15 @@ func TestSlotAccount(t *testing.T) {
 		}
 	}
 	check(false, "GET", "runners", "", 200, `"runner_id":"r"`)
-	check(false, "GET", "slots", "", 200, `"gitea_username":"a"`)
-	check(false, "PUT", "slots/a", "{}", 403, "")
-	check(true, "PUT", "slots/a", `{"gitea_username":" bot "}`, 200, `"gitea_username":"bot"`)
+	check(false, "GET", "agents", "", 200, `"items":[]`)
+	check(false, "PUT", "agents/a", "{}", 403, "")
+	check(true, "PUT", "agents/a", `{"harness":"cli","roles":["executor"],"tiers":["medium"],"max_concurrency":1,"gitea_username":" bot "}`, 200, `"gitea_username":"bot"`)
 	register()
-	check(true, "PUT", "slots/a", `{"enabled":false}`, 200, `"gitea_username":"bot"`)
+	check(true, "PUT", "agents/a", `{"enabled":false}`, 200, `"gitea_username":"bot"`)
+	check(false, "GET", "harnesses", "", 200, `"name":"cli"`)
+	check(false, "DELETE", "agents/a", "", 403, "")
+	check(true, "DELETE", "agents/a", "", 204, "")
+	check(false, "GET", "agents", "", 200, `"items":[]`)
 }
 
 func TestGiteaUsers(t *testing.T) {
@@ -105,7 +109,7 @@ func TestGiteaUsers(t *testing.T) {
 	check(`{"items":[{"full_name":"A","username":"a"}]}`)
 }
 
-func TestListSlotsOptions(t *testing.T) {
+func TestListHarnessOptions(t *testing.T) {
 	db, err := gorm.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -114,17 +118,20 @@ func TestListSlotsOptions(t *testing.T) {
 	s := domain.NewService(infras.NewRepository(db))
 	ctx := t.Context()
 	for _, id := range []string{"a", "b", "c"} {
-		if err := s.RegisterRunner(ctx, id, []domain.RunnerCapability{{Agent: "slot", DefaultModel: "m", DefaultEffort: "high", AvailableModels: []string{id, "m"}, AvailableEfforts: []string{id, "high"}}}); err != nil {
+		if err := s.RegisterRunner(ctx, id, []domain.RunnerHarness{{Name: "cli", AvailableModels: []string{"m", id}, AvailableEfforts: []string{"high", id}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range []struct{ limit, want string }{{"a", "b,c"}, {"c", "a,b,c"}} {
+	for _, tc := range []struct{ limit, want string }{{"a", "b,c"}, {"c", ""}} {
 		if err := db.Exec("UPDATE agent_runners SET last_heartbeat_at='2000-01-01' WHERE runner_id<=?", tc.limit).Error; err != nil {
 			t.Fatal(err)
 		}
-		slots, err := s.ListSlots(ctx)
-		if err != nil || len(slots) != 1 || strings.Join(slots[0].AvailableModels, ",") != "m,"+tc.want || strings.Join(slots[0].AvailableEfforts, ",") != "high,"+tc.want {
-			t.Fatal(slots, err)
+		agents, err := s.ListHarnesses(ctx)
+		if tc.want == "" && err == nil && len(agents) == 0 {
+			continue
+		}
+		if err != nil || len(agents) != 1 || strings.Join(agents[0].AvailableModels, ",") != "m,"+tc.want || strings.Join(agents[0].AvailableEfforts, ",") != "high,"+tc.want {
+			t.Fatal(agents, err)
 		}
 	}
 }

@@ -59,7 +59,7 @@ func TestLifecycle(t *testing.T) {
 	}
 }
 
-func TestSlotClaims(t *testing.T) {
+func TestAgentClaims(t *testing.T) {
 	db, err := gorm.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestSlotClaims(t *testing.T) {
 	defer gorm.Close(db)
 	ctx := t.Context()
 	s := domain.NewService(infras.NewRepository(db))
-	caps := []domain.RunnerCapability{{Agent: "a", DefaultModel: "m", DefaultEffort: "high"}}
+	caps := []domain.RunnerHarness{{Name: "cli", Adapter: "codex"}}
 	if err := s.RegisterRunner(ctx, "r", caps); err != nil {
 		t.Fatal(err)
 	}
@@ -75,38 +75,38 @@ func TestSlotClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	runners, err := s.ListRunners(ctx)
-	if err != nil || len(runners) != 1 || !runners[0].Online || len(runners[0].Capabilities) != 1 {
+	if err != nil || len(runners) != 1 || !runners[0].Online || len(runners[0].Harnesses) != 1 {
 		t.Fatal(runners, err)
 	}
 	check := func(free int) {
 		t.Helper()
-		slots, err := s.ListSlots(ctx)
-		if err != nil || len(slots) != 1 || slots[0].Free != free || slots[0].Occupied != 1-free || slots[0].OnlineRunners != 1 {
-			t.Fatal(slots, err)
+		agents, err := s.ListAgents(ctx)
+		if err != nil || len(agents) != 1 || agents[0].Free != free || agents[0].Occupied != 1-free || agents[0].OnlineRunners != 1 {
+			t.Fatal(agents, err)
 		}
 	}
-	check(1)
-	slots, err := s.ListSlots(ctx)
+	agents, err := s.ListAgents(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot := slots[0]
-	if slot.GiteaUsername != "a" {
-		t.Fatal(slot)
+	if len(agents) != 0 {
+		t.Fatal(agents)
 	}
-	slot.GiteaUsername = " manual "
-	slot.DefaultModel = "manual"
-	if err := s.UpsertSlot(ctx, slot); err != nil {
+	agent := domain.Agent{Name: "a", Harness: "cli", GiteaUsername: "a", Enabled: true, MaxConcurrency: 1, Roles: []string{"executor"}, Tiers: []string{"medium"}, Effort: "high"}
+	agent.GiteaUsername = " manual "
+	agent.Model = "manual"
+	if err := s.UpsertAgent(ctx, agent); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RegisterRunner(ctx, "r", caps); err != nil {
 		t.Fatal(err)
 	}
-	slots, err = s.ListSlots(ctx)
-	if err != nil || len(slots) != 1 || slots[0].GiteaUsername != "manual" {
-		t.Fatal(slots, err)
+	agents, err = s.ListAgents(ctx)
+	if err != nil || len(agents) != 1 || agents[0].GiteaUsername != "manual" {
+		t.Fatal(agents, err)
 	}
-	in := domain.ClaimInput{RunnerID: "r", Agents: []string{"a"}}
+	check(1)
+	in := domain.ClaimInput{RunnerID: "r", Harnesses: []string{"cli"}}
 	if v, e := s.ClaimDispatch(ctx, in); e != nil || v != nil {
 		t.Fatal(v, e)
 	}
@@ -128,7 +128,7 @@ func TestSlotClaims(t *testing.T) {
 		x, y = y, x
 	}
 	v := x.item
-	if x.err != nil || y.err != domain.ErrSlotBusy || v == nil || v.ID != 1 || v.ModelName != "manual" || v.Effort != "high" || v.AgentName != "a" || v.LeaseExpiresAt == nil || !slices.Equal(v.IssueNumbers, []int64{7}) {
+	if x.err != nil || y.err != domain.ErrAgentBusy || v == nil || v.ID != 1 || v.Harness != "cli" || v.ModelName != "manual" || v.Effort != "high" || v.AgentName != "a" || v.LeaseExpiresAt == nil || !slices.Equal(v.IssueNumbers, []int64{7}) {
 		t.Fatal(v, x.err, y.err)
 	}
 	check(0)
@@ -175,29 +175,29 @@ func TestTierRouting(t *testing.T) {
 			defer gorm.Close(db)
 			ctx := t.Context()
 			s := domain.NewService(infras.NewRepository(db))
-			if err := s.RegisterRunner(ctx, "r", []domain.RunnerCapability{{Agent: "a", Tiers: []string{"simple", "medium"}}}); err != nil {
+			if err := s.UpsertAgent(ctx, domain.Agent{Name: "a", Harness: "a", Enabled: true, MaxConcurrency: 1, Roles: []string{"executor"}, Tiers: []string{"simple", "medium"}}); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.UpsertSlot(ctx, domain.AgentSlot{Name: "b", Enabled: true, Roles: []string{"executor"}, MaxConcurrency: 1, Tiers: []string{"medium", "hard", "medium"}, Priority: tc.priority}); err != nil {
+			if err := s.UpsertAgent(ctx, domain.Agent{Harness: "b", Name: "b", Enabled: true, Roles: []string{"executor"}, MaxConcurrency: 1, Tiers: []string{"medium", "hard", "medium"}, Priority: tc.priority}); err != nil {
 				t.Fatal(err)
 			}
-			slots, err := s.ListSlots(ctx)
-			if err != nil || len(slots) != 2 || len(slots[0].Tiers) != 2 || len(slots[1].Tiers) != 2 {
-				t.Fatal(slots, err)
+			agents, err := s.ListAgents(ctx)
+			if err != nil || len(agents) != 2 || len(agents[0].Tiers) != 2 || len(agents[1].Tiers) != 2 {
+				t.Fatal(agents, err)
 			}
 			_, err = s.Create(ctx, domain.CreateInput{Owner: "alice", Repo: "demo", Title: "task", Status: "queued", Tier: tc.tier})
 			if err != nil {
 				t.Fatal(err)
 			}
-			claim := domain.ClaimInput{RunnerID: "r", Agents: []string{"a"}}
+			claim := domain.ClaimInput{RunnerID: "r", Harnesses: []string{"a"}}
 			if tc.tier == "hard" {
 				if v, err := s.ClaimDispatch(ctx, claim); err != nil || v != nil {
 					t.Fatal(v, err)
 				}
 			}
-			claim.Agents = []string{"a", "b"}
+			claim.Harnesses = []string{"a", "b"}
 			if tc.tier == "" {
-				slices.Reverse(claim.Agents)
+				slices.Reverse(claim.Harnesses)
 			}
 			v, err := s.ClaimDispatch(ctx, claim)
 			if err != nil || v == nil || v.AgentName != tc.wantAgent || v.Tier != tc.wantTier {
@@ -319,18 +319,18 @@ func TestAgentRouting(t *testing.T) {
 	ctx := t.Context()
 	s := domain.NewService(infras.NewRepository(db))
 	for i, name := range []string{"b", "a"} {
-		if err := s.UpsertSlot(ctx, domain.AgentSlot{Name: name, Enabled: true, Roles: []string{"reviewer"}, MaxConcurrency: 2, Priority: i, Tiers: []string{"medium"}}); err != nil {
+		if err := s.UpsertAgent(ctx, domain.Agent{Harness: name, Name: name, Enabled: true, Roles: []string{"reviewer"}, MaxConcurrency: 2, Priority: i, Tiers: []string{"medium"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	claim := domain.ClaimInput{RunnerID: "r", Agents: []string{"a", "b"}}
+	claim := domain.ClaimInput{RunnerID: "r", Harnesses: []string{"a", "b"}}
 	for _, tc := range []struct{ preferred, exclude, want string }{{"b", "", "b"}, {"", "a", "b"}, {"", "a", "a"}} {
 		v, e := s.Create(ctx, domain.CreateInput{Owner: "a", Repo: "b", Title: "task", Status: "queued", Role: "reviewer", PreferredAgent: tc.preferred, ExcludeAgent: tc.exclude})
 		if e != nil {
 			t.Fatal(e)
 		}
 		if tc.preferred != "" {
-			other, e := s.ClaimDispatch(ctx, domain.ClaimInput{RunnerID: "r", Agents: []string{"a"}})
+			other, e := s.ClaimDispatch(ctx, domain.ClaimInput{RunnerID: "r", Harnesses: []string{"a"}})
 			if e != nil || other != nil {
 				t.Fatal(other, e)
 			}
@@ -339,5 +339,41 @@ func TestAgentRouting(t *testing.T) {
 		if e != nil || got == nil || got.ID != v.ID || got.AgentName != tc.want {
 			t.Fatal(tc, got, e)
 		}
+	}
+}
+
+func TestSharedHarnessReview(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	ctx := t.Context()
+	s := domain.NewService(infras.NewRepository(db))
+	if err := s.RegisterRunner(ctx, "runner", []domain.RunnerHarness{{Name: "cli", Adapter: "command", MaxConcurrency: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"first", "second"} {
+		a := domain.Agent{Name: name, Harness: "cli", Enabled: true, Roles: []string{"reviewer"}, Tiers: []string{"hard"}, Priority: i, MaxConcurrency: 1, Model: "base", Effort: "low"}
+		if err := s.UpsertAgent(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := domain.CreateInput{Owner: "org", Repo: "demo", Title: "review", Status: "queued", Role: "reviewer", PreferredAgent: "first", Tier: "simple", ModelName: "override", Effort: "high"}
+	if _, err := s.Create(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Tier = ""
+	run, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ClaimDispatch(ctx, domain.ClaimInput{RunnerID: "runner", Harnesses: []string{"cli"}})
+	if err != nil || got == nil || got.ID != run.ID || got.AgentName != "first" || got.ModelName != "override" || got.Effort != "high" {
+		t.Fatal(got, err)
+	}
+	h, err := s.ListHarnesses(ctx)
+	if err != nil || len(h) != 1 || h[0].Occupied != 1 || h[0].Free != 2 {
+		t.Fatal(h, err)
 	}
 }

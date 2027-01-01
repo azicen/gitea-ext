@@ -74,7 +74,7 @@ func (c *acpClient) close() error {
 
 func (c *acpClient) session(dir string) (acpSession, error) {
 	var s acpSession
-	err := c.call(1, "initialize", acpObject{"protocolVersion": 1, "clientCapabilities": acpObject{}, "clientInfo": acpObject{"name": "gitea-ext-runner", "version": "0.1.0"}}, nil)
+	err := c.call(1, "initialize", acpObject{"protocolVersion": 1, "clientHarnesses": acpObject{}, "clientInfo": acpObject{"name": "gitea-ext-runner", "version": "0.1.0"}}, nil)
 	if err == nil {
 		err = c.call(2, "session/new", acpObject{"cwd": dir, "mcpServers": []string{}}, &s)
 	}

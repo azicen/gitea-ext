@@ -73,17 +73,17 @@ func (CommandAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 	return classify(code, out, stderr)
 }
 
-func DiscoverCapabilities(agent AgentConfig) (models, efforts []string) {
-	return discoverCapabilities(agent, []string{agent.GiteaTokenEnv})
+func DiscoverCapabilities(harness HarnessConfig) (models, efforts []string) {
+	return discoverCapabilities(harness, []string{harness.GiteaTokenEnv})
 }
 
-func discoverCapabilities(agent AgentConfig, tokenEnvs []string) (models, efforts []string) {
-	models = append([]string{agent.DefaultModel}, agent.AvailableModels...)
-	if agent.Adapter == "acp" {
-		models = append(models, discoverACPModels(agent.Command, agent.ExtraArgs, tokenEnvs...)...)
+func discoverCapabilities(harness HarnessConfig, tokenEnvs []string) (models, efforts []string) {
+	models = append([]string(nil), harness.AvailableModels...)
+	if harness.Adapter == "acp" {
+		models = append(models, discoverACPModels(harness.Command, harness.ExtraArgs, tokenEnvs...)...)
 	}
-	efforts = append([]string{agent.DefaultEffort}, agent.AvailableEfforts...)
-	if agent.Adapter == "codex" {
+	efforts = append([]string(nil), harness.AvailableEfforts...)
+	if harness.Adapter == "codex" {
 		if home, err := os.UserHomeDir(); err == nil {
 			var cache struct{ Models []struct{ Slug string } }
 			if data, err := os.ReadFile(filepath.Join(home, ".codex", "models_cache.json")); err == nil && json.Unmarshal(data, &cache) == nil {
@@ -93,7 +93,7 @@ func discoverCapabilities(agent AgentConfig, tokenEnvs []string) (models, effort
 			}
 		}
 	}
-	if agent.Adapter == "codex" || agent.Adapter == "claude" {
+	if harness.Adapter == "codex" || harness.Adapter == "claude" {
 		efforts = append(efforts, "low", "medium", "high", "xhigh")
 	}
 	return uniqueOptions(models), uniqueOptions(efforts)

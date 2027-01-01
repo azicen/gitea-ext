@@ -15,7 +15,7 @@ func TestDiscoverCapabilities(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	a := AgentConfig{Adapter: "codex", DefaultModel: "a", AvailableModels: []string{"b", "a"}, DefaultEffort: "high", AvailableEfforts: []string{"custom", "high"}}
+	a := HarnessConfig{Adapter: "codex", AvailableModels: []string{"a", "b"}, AvailableEfforts: []string{"high", "custom"}}
 	for _, data := range []string{"", "{", `{"models":[{"slug":"b"},{"slug":"c"}]}`} {
 		if data != "" {
 			if err := os.WriteFile(filepath.Join(dir, "models_cache.json"), []byte(data), 0600); err != nil {

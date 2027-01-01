@@ -1,7 +1,7 @@
 import {formatTier,formatRole,type PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
 import {ApiError} from "../../api/client";
-import {fetchGiteaUsers,type GiteaUser,fetchRunners,fetchSlots,saveSlot,type AgentRunner,type AgentSlot} from "../../api/dispatch";
+import {fetchGiteaUsers,type GiteaUser,fetchRunners,fetchHarnesses,deleteAgent,type HarnessInfo,fetchAgents,saveAgent,type AgentRunner,type Agent} from "../../api/dispatch";
 
 const ALL_ROLES = ["executor","arbiter","reviewer","planner"] as const;
 
@@ -12,67 +12,73 @@ function formatPriority(p: number): string {
   return String(p);
 }
 
-function Choice({name,current="",options=[]}:{name:string;current?:string;options?:string[]}) {
+function Choice({name,current="",options=[],onChange}:{onChange?:(value:string)=>void;name:string;current?:string;options?:string[]}) {
   const [value,setValue]=useState(current);
   const [custom,setCustom]=useState(false);
-  if(!options.length || custom)return <span className="slot-choice">
-    <input name={name} value={value} placeholder="输入名称" onChange={e=>setValue(e.target.value)}/>
-    {!!options.length && <button type="button" className="btn-ghost" onClick={()=>setCustom(false)}>返回列表</button>}
+  function update(next:string){setValue(next);onChange?.(next)}
+  if(custom)return <span className="agent-choice">
+    <input name={name} value={value} placeholder="输入名称" onChange={e=>update(e.target.value)}/>
+    {<button type="button" className="btn-ghost" onClick={()=>setCustom(false)}>返回列表</button>}
   </span>;
   const choices=[...new Set(["",...options,value])];
   return <select name={name} value={value} onChange={e=>{
     if(e.target.selectedIndex===choices.length)setCustom(true);
-    else setValue(e.target.value);
+    else update(e.target.value);
   }}>
     {choices.map(v=><option key={v} value={v}>{v||"未设置"}</option>)}
     <option value="__custom__">自定义…</option>
   </select>;
 }
 
-function Settings({slot,users}:{slot?:AgentSlot;users:GiteaUser[]}) {
-  const [account,setAccount]=useState(slot?.gitea_username??"");
-  const [count,setCount]=useState(String(slot?.max_concurrency??1));
+function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;users:GiteaUser[]}) {
+  const [name,setName]=useState("");
+  const [harness,setHarness]=useState(agent?.harness??"");
+  const [changed,setChanged]=useState(false);
+  const selected=harnesses.find(h=>h.name===harness);
+  const priority=agent?.priority??0;
+  const [account,setAccount]=useState(agent?.gitea_username??"");
+  const [count,setCount]=useState(String(agent?.max_concurrency??1));
   const step=(delta:number)=>setCount(String(Math.max(1,(Number(count)||0)+delta)));
   return <>
-    <div className="slot-fields">
-      {!slot && <label><span>智能体名称</span><input name="name" required pattern=".*\S.*" placeholder="例如 agent-codex"/></label>}
-      <label><span>Gitea 绑定账号</span>{users.length ? <select name="gitea_username" value={account} onChange={e=>setAccount(e.target.value)}>
+    <div className="agent-fields">
+      {!agent && <label><span>智能体名称</span><input name="name" value={name} onChange={e=>setName(e.target.value)} required pattern=".*\S.*" placeholder="例如 agent-codex"/></label>}
+      <label><span>Gitea 账号</span>{users.length ? <select name="gitea_username" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}>
         <option value="">未绑定</option>
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
         {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.full_name && `（${u.full_name}）`}</option>)}
-      </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>setAccount(e.target.value)}/>}</label>
-      <label><span>默认模型</span><Choice name="default_model" current={slot?.default_model} options={slot?.available_models}/></label>
-      <label><span>默认强度</span><Choice name="default_effort" current={slot?.default_effort} options={slot?.available_efforts}/></label>
-      {slot && <>
-        <div className="slot-count"><span>最大并发</span><span className="stepper">
+      </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}/>}</label>
+      <label><span>Harness</span><Choice name="harness" current={harness} options={harnesses.map(h=>h.name)} onChange={value=>{setHarness(value);setChanged(true)}}/></label>
+      <label><span>模型</span><Choice key={"model:"+harness} name="model" current={changed?selected?.available_models?.[0]:agent?.model} options={selected?.available_models}/></label>
+      <label><span>强度</span><Choice key={"effort:"+harness} name="effort" current={changed?selected?.available_efforts?.[0]:agent?.effort} options={selected?.available_efforts}/></label>
+        <div className="agent-count"><span>最大并发</span><span className="stepper">
           <button type="button" aria-label="减少并发" disabled={Number(count)<=1} onClick={()=>step(-1)}>−</button>
           <input aria-label="最大并发" type="number" required min="1" name="max_concurrency" value={count} onChange={e=>setCount(e.target.value)}/>
           <button type="button" aria-label="增加并发" onClick={()=>step(1)}>+</button>
         </span></div>
-        <label><span>优先级</span><select name="priority" defaultValue={slot.priority}>
+        <label><span>优先级</span><select name="priority" defaultValue={priority}>
           <option value="10">高 (10)</option>
           <option value="0">正常 (0)</option>
           <option value="-10">低 (-10)</option>
-          {![10,0,-10].includes(slot.priority) && <option value={slot.priority}>当前 ({slot.priority})</option>}
+          {![10,0,-10].includes(priority) && <option value={priority}>当前 ({priority})</option>}
         </select></label>
-      </>}
+
     </div>
-    {slot && <div className="slot-footer">
+    <div className="agent-footer">
       <div className="role-group">
         <span className="role-label">承担角色</span>
         {ALL_ROLES.map(role=><label className="role-pill" key={role}>
-          <input type="checkbox" name="roles" value={role} defaultChecked={slot.roles.includes(role)}/>
+          <input type="checkbox" name="roles" value={role} defaultChecked={agent?.roles.includes(role)??role==="executor"}/>
           <span>{formatRole(role)}</span>
         </label>)}
       </div>
-    </div>}
-    {slot && <div className="role-group">
+    </div>
+    <div className="role-group">
       <span className="role-label">承接难度</span>
       {["simple","medium","hard"].map(tier=><label className="role-pill" key={tier}>
-        <input type="checkbox" name="tiers" value={tier} defaultChecked={slot.tiers.includes(tier)}/>
+        <input type="checkbox" name="tiers" value={tier} defaultChecked={agent?.tiers.includes(tier)??true}/>
         <span>{formatTier(tier)}</span>
       </label>)}
-    </div>}
+    </div>
   </>;
 }
 
@@ -86,7 +92,7 @@ export function RunnersPage(_props:PageProps) {
     return ()=>{active=false};
   },[]);
   const [revision,refresh]=useState(0);
-  const [data,setData]=useState<{runners:AgentRunner[];slots:AgentSlot[]}>();
+  const [data,setData]=useState<{runners:AgentRunner[];agents:Agent[];harnesses:HarnessInfo[]}>();
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [saving,setSaving]=useState(false);
@@ -95,8 +101,8 @@ export function RunnersPage(_props:PageProps) {
     let timer:number;
     async function load(){
       try {
-        const [runners,slots]=await Promise.all([fetchRunners(),fetchSlots()]);
-        if(active){setData({runners,slots});setError("")}
+        const [runners,agents,harnesses]=await Promise.all([fetchRunners(),fetchAgents(),fetchHarnesses()]);
+        if(active){setData({runners,agents,harnesses});setError("")}
       } catch(e){
         if(active)setError("加载失败："+String(e));
       } finally {
@@ -107,37 +113,50 @@ export function RunnersPage(_props:PageProps) {
     return ()=>{active=false;window.clearTimeout(timer)};
   },[revision]);
 
-  async function toggleEnabled(slot:AgentSlot,enabled:boolean) {
+  async function toggleEnabled(agent:Agent,enabled:boolean) {
     setSaving(true);
     setMessage("正在保存…");
     try {
-      await saveSlot(slot.name,{enabled});
-      setMessage(slot.name+(enabled?" 已启用":" 已暂停"));
+      await saveAgent(agent.name,{enabled});
+      setMessage(agent.name+(enabled?" 已启用":" 已暂停"));
       refresh(v=>v+1);
     } catch(e){
       setMessage(e instanceof ApiError && e.status===403?"修改智能体需要站点管理员权限":"保存失败："+String(e));
     } finally {setSaving(false)}
   }
 
-  async function submit(event:FormEvent<HTMLFormElement>,slot?:AgentSlot){
+  async function remove(name:string){
+    if(!window.confirm("确认删除智能体 "+name+"？"))return;
+    setSaving(true);
+    try {
+      await deleteAgent(name);
+      setEditing(null);
+      setMessage(name+" 已删除");
+      refresh(v=>v+1);
+    } catch(e){setMessage("删除失败："+String(e))}
+    finally {setSaving(false)}
+  }
+
+  async function submit(event:FormEvent<HTMLFormElement>,agent?:Agent){
     event.preventDefault();
     const form=event.currentTarget;
     const values=new FormData(form);
     const field=(key:string)=>String(values.get(key)??"").trim();
-    const name=slot?.name??field("name");
-    if(!slot && data?.slots.some(s=>s.name===name))return setMessage("智能体已存在，请在下方编辑");
+    const name=agent?.name??field("name");
+    if(!agent && data?.agents.some(s=>s.name===name))return setMessage("智能体已存在，请在下方编辑");
+    if(!field("harness"))return setMessage("请选择 Harness");
     const tiers=values.getAll("tiers").map(String);
-    if(slot && !tiers.length)return setMessage("请至少选择一项承接难度");
+    if(!tiers.length)return setMessage("请至少选择一项承接难度");
     const roles=values.getAll("roles").map(String);
-    if(slot && !roles.length)return setMessage("请至少选择一个角色");
+    if(!roles.length)return setMessage("请至少选择一个角色");
     setSaving(true);
     setMessage("正在保存…");
     try {
-      await saveSlot(name,{
-        gitea_username:field("gitea_username"),default_model:field("default_model"),default_effort:field("default_effort"),
-        ...(slot && {roles,tiers,enabled:slot.enabled,priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))})
+      await saveAgent(name,{
+        gitea_username:field("gitea_username"),model:field("model"),effort:field("effort"),
+        harness:field("harness"),roles,tiers,enabled:agent?.enabled??true,priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))
       });
-      if(!slot)setFormKey(k=>k+1);
+      if(!agent)setFormKey(k=>k+1);
       else setEditing(null);
       setMessage(name+" 已保存");
       refresh(v=>v+1);
@@ -158,10 +177,10 @@ export function RunnersPage(_props:PageProps) {
     {!data && !error && <p className="muted">加载中…</p>}
     <section>
       <div className="section-head">
-        <h3>已注册运行器</h3>
+        <h3>已注册运行器与可用 Harness</h3>
         <span className="muted">{data?.runners.filter(r=>r.online).length??0} / {data?.runners.length??0} 在线</span>
       </div>
-      {data?.runners.length===0 && <p className="muted">暂无运行器。配置服务地址、Runner 令牌和 Agent 能力后，启动 <code>gitea-ext-runner</code> 即可自动注册。</p>}
+      {data?.runners.length===0 && <p className="muted">暂无运行器。配置服务地址、Runner 令牌和 Harness后，启动 <code>gitea-ext-runner</code> 即可自动注册。</p>}
       <div className="runner-list">
         {data?.runners.map(r=><div className="runner-card" key={r.runner_id}>
           <div className="runner-card-top">
@@ -170,49 +189,55 @@ export function RunnersPage(_props:PageProps) {
             <span className="muted">最近心跳：{new Date(r.last_heartbeat_at).toLocaleString()}</span>
           </div>
           <div className="runner-caps">
-            {r.capabilities.map(c=><span className="chip" key={c.agent}>{c.agent} · {c.roles.map(formatRole).join(" / ")} · 并发 {c.max_concurrency}</span>)}
+            {r.harnesses.map(c=><span className="chip" key={c.name}>{c.name} · {c.adapter} · 并发 {c.max_concurrency}</span>)}
           </div>
+        </div>)}
+      </div>
+      <div className="runner-list">
+        {data?.harnesses.map(h=><div className="runner-card" key={h.name}>
+          <strong>{h.name}</strong> · {h.adapter} · 在线运行器 {h.online_runners} · 可用模型 {h.available_models?.length??0} · 空闲 {h.free}/{h.total_capacity}
         </div>)}
       </div>
     </section>
     <section>
       <div className="section-head">
         <h3>智能体配置</h3>
-        <span className="muted">共 {data?.slots.length??0} 个智能体</span>
+        <span className="muted">共 {data?.agents.length??0} 个智能体</span>
       </div>
-      <details className="slot-add">
-        <summary>+ 手动新增智能体</summary>
-        <form className="slot-add-form" onSubmit={e=>submit(e)}>
-          <Settings key={formKey} users={users}/>
-          <div className="slot-add-actions"><button className="primary" disabled={saving || !data}>新增智能体</button></div>
+      <details className="agent-add">
+        <summary>+ 新增智能体</summary>
+        <form className="agent-add-form" onSubmit={e=>submit(e)}>
+          <Settings harnesses={data?.harnesses??[]} key={formKey} users={users}/>
+          <div className="agent-add-actions"><button className="primary" disabled={saving || !data}>新增智能体</button></div>
         </form>
       </details>
-      <div className="slot-list">
-        {data?.slots.map(s=>{
+      <div className="agent-list">
+        {data?.agents.map(s=>{
           const isEditing=editing===s.name;
-          return <div className={"slot-card"+(s.enabled?"":" slot-disabled")} key={s.name}>
-            <div className="slot-card-head">
-              <div className="slot-card-title">
-                <strong>{s.name}</strong>
+          return <div className={"agent-card"+(s.enabled?"":" agent-disabled")} key={s.name}>
+            <div className="agent-card-head">
+              <div className="agent-card-title">
+                <strong>{s.name}</strong>{s.gitea_username && <span>@{s.gitea_username}</span>}
                 {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
                 <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
                 <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
               </div>
-              <div className="slot-card-actions">
+              <div className="agent-card-actions">
                 <label className="switch-inline"><input type="checkbox" role="switch" checked={s.enabled} disabled={saving} onChange={e=>toggleEnabled(s,e.target.checked)}/><span>{s.enabled?"已启用":"已暂停"}</span></label>
                 <button type="button" onClick={()=>setEditing(isEditing?null:s.name)}>{isEditing?"收起":"编辑"}</button>
+                <button type="button" disabled={saving} onClick={()=>remove(s.name)}>删除</button>
               </div>
             </div>
-            {!isEditing ? <div className="slot-meta">
-              <div className="slot-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
-              <div className="slot-meta-item"><small>Gitea 绑定账号</small><span>{s.gitea_username ? "@"+s.gitea_username : "未绑定"}</span></div>
-              <div className="slot-meta-item"><small>默认模型</small><span>{s.default_model || "未设置"}</span></div>
-              <div className="slot-meta-item"><small>默认强度</small><span>{s.default_effort || "未设置"}</span></div>
-              <div className="slot-meta-item"><small>最大并发</small><span>{s.max_concurrency}</span></div>
-              <div className="slot-meta-item"><small>优先级</small><span>{formatPriority(s.priority)}</span></div>
-            </div> : <form className="slot-edit-box" key={s.name+":"+s.updated_at} onSubmit={e=>submit(e,s)}>
-              <Settings users={users} slot={s}/>
-              <div className="slot-add-actions">
+            {!isEditing ? <div className="agent-meta">
+              <div className="agent-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
+              <div className="agent-meta-item"><small>Harness</small><span>{s.harness}</span></div>
+              <div className="agent-meta-item"><small>模型</small><span>{s.model || "未设置"}</span></div>
+              <div className="agent-meta-item"><small>强度</small><span>{s.effort || "未设置"}</span></div>
+              <div className="agent-meta-item"><small>最大并发</small><span>{s.max_concurrency}</span></div>
+              <div className="agent-meta-item"><small>优先级</small><span>{formatPriority(s.priority)}</span></div>
+            </div> : <form className="agent-edit-box" key={s.name+":"+s.updated_at} onSubmit={e=>submit(e,s)}>
+              <Settings harnesses={data?.harnesses??[]} users={users} agent={s}/>
+              <div className="agent-add-actions">
                 <button type="button" disabled={saving} onClick={()=>setEditing(null)}>取消</button>
                 <button className="primary" disabled={saving}>保存配置</button>
               </div>

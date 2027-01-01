@@ -39,9 +39,11 @@ func (c *Controller) Register(h *server.Handler) {
 	mux.HandleFunc("POST /api/v1/runners/register", c.runner(c.registerRunner))
 	mux.HandleFunc("POST /api/v1/runners/{id}/heartbeat", c.runner(c.runnerHeartbeat))
 	mux.HandleFunc("GET /api/v1/runners", c.runners)
-	mux.HandleFunc("GET /api/v1/slots", c.slots)
-	mux.HandleFunc("PUT /api/v1/slots/{name}", c.saveSlot)
-	for _, base := range []string{"/api/v1/runners", "/api/v1/slots"} {
+	mux.HandleFunc("GET /api/v1/agents", c.agents)
+	mux.HandleFunc("PUT /api/v1/agents/{name}", c.saveAgent)
+	mux.HandleFunc("GET /api/v1/harnesses", c.harnesses)
+	mux.HandleFunc("DELETE /api/v1/agents/{name}", c.deleteAgent)
+	for _, base := range []string{"/api/v1/runners", "/api/v1/agents", "/api/v1/harnesses"} {
 		h.Register(base, mux.ServeHTTP)
 		h.RegisterPrefix(base+"/", mux.ServeHTTP)
 	}
@@ -55,7 +57,7 @@ func respond(w http.ResponseWriter, status int, v any, err error) {
 	switch {
 	case err == nil:
 		server.WriteJSON(w, status, v)
-	case errors.Is(err, domain.ErrSlotBusy):
+	case errors.Is(err, domain.ErrAgentBusy):
 		fail(w, 409, err)
 	case errors.Is(err, domain.ErrInvalid):
 		fail(w, 400, err)
@@ -179,7 +181,7 @@ func (c *Controller) registerRunner(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	respond(w, 200, struct{}{}, c.s.RegisterRunner(r.Context(), in.RunnerID, in.Capabilities))
+	respond(w, 200, struct{}{}, c.s.RegisterRunner(r.Context(), in.ID, in.Harnesses))
 }
 func (c *Controller) runnerHeartbeat(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, struct{}{}, c.s.HeartbeatRunner(r.Context(), r.PathValue("id")))
@@ -192,15 +194,15 @@ func (c *Controller) runners(w http.ResponseWriter, r *http.Request) {
 	items, err := c.s.ListRunners(r.Context())
 	respond(w, 200, map[string]any{"items": items}, err)
 }
-func (c *Controller) slots(w http.ResponseWriter, r *http.Request) {
+func (c *Controller) agents(w http.ResponseWriter, r *http.Request) {
 	if status, err := c.a.RequireLogin(r); err != nil {
 		fail(w, status, err)
 		return
 	}
-	items, err := c.s.ListSlots(r.Context())
+	items, err := c.s.ListAgents(r.Context())
 	respond(w, 200, map[string]any{"items": items}, err)
 }
-func (c *Controller) saveSlot(w http.ResponseWriter, r *http.Request) {
+func (c *Controller) saveAgent(w http.ResponseWriter, r *http.Request) {
 	if err := server.CheckSameOrigin(r); err != nil {
 		fail(w, 403, err)
 		return
@@ -210,34 +212,34 @@ func (c *Controller) saveSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	slots, err := c.s.ListSlots(r.Context())
+	agents, err := c.s.ListAgents(r.Context())
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
-	slot := domain.AgentSlot{Enabled: true, MaxConcurrency: 1, Roles: []string{"executor"}}
-	for _, v := range slots {
+	agent := domain.Agent{Enabled: true}
+	for _, v := range agents {
 		if v.Name == name {
-			slot = v
+			agent = v
 			break
 		}
 	}
-	if !decode(w, r, &slot) {
+	if !decode(w, r, &agent) {
 		return
 	}
-	slot.Name = name
-	if err := c.s.UpsertSlot(r.Context(), slot); err != nil {
+	agent.Name = name
+	if err := c.s.UpsertAgent(r.Context(), agent); err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
-	slots, err = c.s.ListSlots(r.Context())
-	for _, v := range slots {
+	agents, err = c.s.ListAgents(r.Context())
+	for _, v := range agents {
 		if v.Name == name {
-			slot = v
+			agent = v
 			break
 		}
 	}
-	respond(w, 200, slot, err)
+	respond(w, 200, agent, err)
 }
 func (c *Controller) claim(w http.ResponseWriter, r *http.Request) {
 	var in domain.ClaimInput
@@ -305,4 +307,28 @@ func report[T any](fn func(context.Context, int64, T) (*domain.DispatchRun, erro
 		v, err := fn(r.Context(), id, in)
 		respond(w, 200, v, err)
 	}
+}
+func (c *Controller) harnesses(w http.ResponseWriter, r *http.Request) {
+	if status, err := c.a.RequireLogin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	items, err := c.s.ListHarnesses(r.Context())
+	respond(w, 200, map[string]any{"items": items}, err)
+}
+func (c *Controller) deleteAgent(w http.ResponseWriter, r *http.Request) {
+	if err := server.CheckSameOrigin(r); err != nil {
+		fail(w, 403, err)
+		return
+	}
+	if status, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	name := r.PathValue("name")
+	if err := c.s.DeleteAgent(r.Context(), name); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

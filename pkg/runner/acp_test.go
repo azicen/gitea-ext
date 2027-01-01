@@ -82,7 +82,7 @@ func TestACP(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	t.Setenv("ACP_TEST_ROLE", "")
-	models, _ := DiscoverCapabilities(AgentConfig{Adapter: "acp", Command: cmd, ExtraArgs: extra, GiteaTokenEnv: "CUSTOM_ACP_TOKEN"})
+	models, _ := DiscoverCapabilities(HarnessConfig{Adapter: "acp", Command: cmd, ExtraArgs: extra, GiteaTokenEnv: "CUSTOM_ACP_TOKEN"})
 	if strings.Join(models, ",") != "a,b,c" {
 		t.Fatal(models)
 	}

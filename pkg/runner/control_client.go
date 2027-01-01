@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var ErrSlotBusy = domain.ErrSlotBusy
+var ErrAgentBusy = domain.ErrAgentBusy
 
 type ControlClient struct {
 	base, token string
@@ -39,7 +39,7 @@ func (c *ControlClient) call(ctx context.Context, method, path string, in, out a
 	}
 	defer res.Body.Close()
 	if res.StatusCode == 409 {
-		return ErrSlotBusy
+		return ErrAgentBusy
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return fmt.Errorf("control HTTP %d", res.StatusCode)
@@ -52,15 +52,15 @@ func (c *ControlClient) call(ctx context.Context, method, path string, in, out a
 
 type payload = map[string]any
 
-func (c *ControlClient) RegisterRunner(ctx context.Context, id string, caps []domain.RunnerCapability) error {
-	return c.call(ctx, "POST", "/runners/register", payload{"runner_id": id, "capabilities": caps}, nil)
+func (c *ControlClient) RegisterRunner(ctx context.Context, id string, caps []domain.RunnerHarness) error {
+	return c.call(ctx, "POST", "/runners/register", payload{"runner_id": id, "harnesses": caps}, nil)
 }
 func (c *ControlClient) HeartbeatRunner(ctx context.Context, id string) error {
 	return c.call(ctx, "POST", "/runners/"+url.PathEscape(id)+"/heartbeat", payload{}, nil)
 }
-func (c *ControlClient) ClaimDispatch(ctx context.Context, id string, agents []string, lease int) (*domain.DispatchRun, error) {
+func (c *ControlClient) ClaimDispatch(ctx context.Context, id string, harnesses []string, lease int) (*domain.DispatchRun, error) {
 	var v *domain.DispatchRun
-	e := c.call(ctx, "POST", "/dispatches/claim", domain.ClaimInput{RunnerID: id, Agents: agents, LeaseSeconds: lease}, &v)
+	e := c.call(ctx, "POST", "/dispatches/claim", domain.ClaimInput{RunnerID: id, Harnesses: harnesses, LeaseSeconds: lease}, &v)
 	return v, e
 }
 func (c *ControlClient) HeartbeatDispatch(ctx context.Context, id int64, runner, stage string, lease int) error {

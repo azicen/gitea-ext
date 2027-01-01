@@ -30,11 +30,13 @@ func normalizeTier(tier string) (string, error) {
 func (in *CreateInput) Validate() error {
 	in.Owner, in.Repo = normalize(in.Owner), normalize(in.Repo)
 	in.Title = strings.TrimSpace(in.Title)
-	tier, err := normalizeTier(in.Tier)
-	if err != nil {
-		return err
+	if in.Role == "" || in.Role == "executor" || in.Tier != "" {
+		tier, err := normalizeTier(in.Tier)
+		if err != nil {
+			return err
+		}
+		in.Tier = tier
 	}
-	in.Tier = tier
 	if in.Status == "" {
 		in.Status = StatusRunning
 	}

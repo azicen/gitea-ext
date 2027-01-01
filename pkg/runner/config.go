@@ -3,7 +3,7 @@ package runner
 import (
 	"encoding/json"
 	"errors"
-	"gitea-ext/module/dispatch/domain"
+
 	"net/url"
 	"os"
 	"regexp"
@@ -11,24 +11,22 @@ import (
 )
 
 type Config struct {
-	RunnerID                 string        `json:"runner_id"`
-	ControlPlaneURL          string        `json:"control_plane_url"`
-	RunnerTokenEnv           string        `json:"runner_token_env"`
-	GiteaBaseURL             string        `json:"gitea_base_url"`
-	WorkRoot                 string        `json:"work_root"`
-	PollIntervalSeconds      int           `json:"poll_interval_seconds"`
-	HeartbeatIntervalSeconds int           `json:"heartbeat_interval_seconds"`
-	LeaseSeconds             int           `json:"lease_seconds"`
-	Agents                   []AgentConfig `json:"agents"`
+	RunnerID                 string          `json:"runner_id"`
+	ControlPlaneURL          string          `json:"control_plane_url"`
+	RunnerTokenEnv           string          `json:"runner_token_env"`
+	GiteaBaseURL             string          `json:"gitea_base_url"`
+	WorkRoot                 string          `json:"work_root"`
+	PollIntervalSeconds      int             `json:"poll_interval_seconds"`
+	HeartbeatIntervalSeconds int             `json:"heartbeat_interval_seconds"`
+	LeaseSeconds             int             `json:"lease_seconds"`
+	Harnesses                []HarnessConfig `json:"harnesses"`
 }
-type AgentConfig struct {
-	Tiers            []string `json:"tiers,omitempty"`
-	Name             string   `json:"name"`
-	Adapter          string   `json:"adapter"`
-	Roles            []string `json:"roles"`
-	MaxConcurrency   int      `json:"max_concurrency"`
-	DefaultModel     string   `json:"default_model"`
-	DefaultEffort    string   `json:"default_effort"`
+type HarnessConfig struct {
+	Name    string `json:"name"`
+	Adapter string `json:"adapter"`
+
+	MaxConcurrency int `json:"max_concurrency"`
+
 	AvailableModels  []string `json:"available_models,omitempty"`
 	AvailableEfforts []string `json:"available_efforts,omitempty"`
 	GiteaTokenEnv    string   `json:"gitea_token_env"`
@@ -55,8 +53,8 @@ func LoadConfig(path string) (Config, error) {
 	return c, c.defaults()
 }
 func (c *Config) defaults() error {
-	if !segment.MatchString(c.RunnerID) || !validURL(c.ControlPlaneURL) || len(c.Agents) == 0 {
-		return errors.New("invalid runner_id, control_plane_url or agents")
+	if !segment.MatchString(c.RunnerID) || !validURL(c.ControlPlaneURL) || len(c.Harnesses) == 0 {
+		return errors.New("invalid runner_id, control_plane_url or harnesses")
 	}
 	if c.GiteaBaseURL == "" {
 		u, _ := url.Parse(c.ControlPlaneURL)
@@ -86,21 +84,8 @@ func (c *Config) defaults() error {
 		}
 	}
 	seen := map[string]bool{}
-	for i := range c.Agents {
-		a := &c.Agents[i]
-		if len(a.Roles) == 0 {
-			a.Roles = []string{"executor"}
-		}
-		for _, tier := range a.Tiers {
-			if !domain.ValidTier(tier) {
-				return errors.New("invalid tier")
-			}
-		}
-		for _, role := range a.Roles {
-			if role != "executor" && !IsReadOnlyRole(role) {
-				return errors.New("invalid role")
-			}
-		}
+	for i := range c.Harnesses {
+		a := &c.Harnesses[i]
 		if a.MaxConcurrency == 0 {
 			a.MaxConcurrency = 1
 		}
@@ -108,7 +93,7 @@ func (c *Config) defaults() error {
 			a.TimeoutSeconds = 900
 		}
 		if !segment.MatchString(a.Name) || seen[a.Name] || a.MaxConcurrency < 1 || a.TimeoutSeconds < 1 || int64(a.TimeoutSeconds) > 9223372036 {
-			return errors.New("invalid or duplicate agent")
+			return errors.New("invalid or duplicate harness")
 		}
 		seen[a.Name] = true
 		switch a.Adapter {

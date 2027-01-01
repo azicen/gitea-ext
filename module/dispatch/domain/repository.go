@@ -7,11 +7,13 @@ import (
 
 type Repository interface {
 	Transaction(context.Context, func(Repository) error) error
-	RegisterRunner(context.Context, string, []RunnerCapability) error
+	RegisterRunner(context.Context, string, []RunnerHarness) error
 	HeartbeatRunner(context.Context, string) error
 	ListRunners(context.Context) ([]AgentRunner, error)
-	ListSlots(context.Context) ([]AgentSlot, error)
-	UpsertSlot(context.Context, AgentSlot) error
+	DeleteAgent(context.Context, string) error
+	ListHarnesses(context.Context) ([]HarnessInfo, error)
+	ListAgents(context.Context) ([]Agent, error)
+	UpsertAgent(context.Context, Agent) error
 	ClaimDispatch(context.Context, ClaimInput) (*DispatchRun, error)
 	HeartbeatDispatch(context.Context, int64, string, string, int) error
 	Create(context.Context, *DispatchRun) error
