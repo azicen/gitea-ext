@@ -384,6 +384,124 @@ function DagCanvas({focusIssue: requested, onJumpTab, onLocation}: DagProps) {
   return (
     <div className="app">
       <div className="dag-layout">
+        {sidebarOpen && (
+          <aside className="dag-sidebar">
+            <div className="dag-heading">
+              <strong>视图控制</strong>
+              <button className="btn" onClick={() => setSidebarOpen(false)}>收起</button>
+            </div>
+            {!isEmbedded && (
+              <form className="repo-form" onSubmit={handleSubmit}>
+                <input
+                  className="repo-input"
+                  placeholder="owner"
+                  value={draftOwner}
+                  onChange={(e) => setDraftOwner(e.target.value)}
+                />
+                <input
+                  className="repo-input"
+                  placeholder="repo"
+                  value={draftRepo}
+                  onChange={(e) => setDraftRepo(e.target.value)}
+                />
+                <input
+                  className="repo-input"
+                  placeholder="看板ID"
+                  value={draftProject}
+                  onChange={(e) => setDraftProject(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary">
+                  加载
+                </button>
+              </form>
+            )}
+            <section>
+              <h3>视图范围</h3>
+              <div className="scope-switch">
+                <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
+                <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
+                  onClick={() => changeScope("project")}>仅当前看板</button>
+              </div>
+            </section>
+            {graph && (
+              <>
+                <section>
+                  <h3>完成进度</h3>
+                  <div className="progress-wrap">
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span>
+                      {graph.summary.done}/{graph.summary.total} ({pct}%)
+                    </span>
+                  </div>
+                </section>
+                <section>
+                  <h3>状态筛选</h3>
+                  {([
+                    ["", "总计", graph.summary.total],
+                    ["done", "已完成", graph.summary.done],
+                    ["doing", "进行中", graph.summary.doing],
+                    ["ready", "可执行", graph.summary.ready],
+                    ["blocked", "阻塞", graph.summary.blocked],
+                    ["todo", "待办", graph.summary.todo],
+                  ] as const).map(([key, label, count]) => (
+                    <button
+                      key={key}
+                      className="stat-pill"
+                      aria-pressed={statusFilter === key}
+                      onClick={() => setStatusFilter(prev => prev === key ? "" : key)}
+                    >
+                      <span className={`dot dot-${key || "total"}`} />
+                      {label} <strong>{count}</strong>
+                    </button>
+                  ))}
+                </section>
+              </>
+            )}
+            <section>
+              <h3>筛选条件</h3>
+              <select aria-label="里程碑"
+                className="select"
+                value={milestoneFilter}
+                onChange={(e) => setMilestoneFilter(e.target.value)}
+              >
+                <option value="">全部里程碑</option>
+                {(graph?.milestones ?? []).map((ms) => (
+                  <option key={ms} value={ms}>
+                    {ms}
+                  </option>
+                ))}
+              </select>
+              {scope === "project" && graph && graph.external_count > 0 && (
+                <label>
+                  <input type="checkbox" checked={showExternal}
+                    onChange={e => setShowExternal(e.target.checked)} />
+                  显示外部依赖 ({graph.external_count})
+                </label>
+              )}
+            </section>
+            <div className="dag-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={!owner || !repo || loading}
+                onClick={() => void fetchGraph(owner, repo, project, true)}
+              >
+                {loading ? "加载中..." : "刷新"}
+              </button>
+
+              <button
+                type="button"
+                className="btn"
+                title="切换浅色/深色主题"
+                onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              >
+                {theme === "light" ? "深色" : "浅色"}
+              </button>
+            </div>
+          </aside>
+        )}
         <div className="dag-main">
           {error && <div className="banner banner-error"><Failure error={error}/></div>}
           {graph?.has_cycle && (
@@ -480,134 +598,6 @@ function DagCanvas({focusIssue: requested, onJumpTab, onLocation}: DagProps) {
             )}
           </main>
         </div>
-        {sidebarOpen && (
-          <aside className="dag-sidebar">
-            <div className="dag-heading">
-              <strong>视图控制</strong>
-              <button className="btn" onClick={() => setSidebarOpen(false)}>收起</button>
-            </div>
-            {!isEmbedded && (
-              <form className="repo-form" onSubmit={handleSubmit}>
-                <input
-                  className="repo-input"
-                  placeholder="owner"
-                  value={draftOwner}
-                  onChange={(e) => setDraftOwner(e.target.value)}
-                />
-                <input
-                  className="repo-input"
-                  placeholder="repo"
-                  value={draftRepo}
-                  onChange={(e) => setDraftRepo(e.target.value)}
-                />
-                <input
-                  className="repo-input"
-                  placeholder="看板ID"
-                  value={draftProject}
-                  onChange={(e) => setDraftProject(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary">
-                  加载
-                </button>
-              </form>
-            )}
-            <section>
-              <h3>视图范围</h3>
-              <div className="scope-switch">
-                <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
-                <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
-                  onClick={() => changeScope("project")}>仅当前看板</button>
-              </div>
-            </section>
-            {graph && (
-              <>
-                <section>
-                  <h3>完成进度</h3>
-                  <div className="progress-wrap">
-                    <div className="progress-track">
-                      <div className="progress-fill" style={{ width: `${pct}%` }} />
-                    </div>
-                    <span>
-                      {graph.summary.done}/{graph.summary.total} ({pct}%)
-                    </span>
-                  </div>
-                </section>
-                <section>
-                  <h3>状态筛选</h3>
-                  {([
-                    ["", "总计", graph.summary.total],
-                    ["done", "已完成", graph.summary.done],
-                    ["doing", "进行中", graph.summary.doing],
-                    ["ready", "可执行", graph.summary.ready],
-                    ["blocked", "阻塞", graph.summary.blocked],
-                    ["todo", "待办", graph.summary.todo],
-                  ] as const).map(([key, label, count]) => (
-                    <button
-                      key={key}
-                      className="stat-pill"
-                      aria-pressed={statusFilter === key}
-                      onClick={() => setStatusFilter(prev => prev === key ? "" : key)}
-                    >
-                      <span className={`dot dot-${key || "total"}`} />
-                      {label} <strong>{count}</strong>
-                    </button>
-                  ))}
-                </section>
-              </>
-            )}
-            <section>
-              <h3>筛选条件</h3>
-              <select aria-label="里程碑"
-                className="select"
-                value={milestoneFilter}
-                onChange={(e) => setMilestoneFilter(e.target.value)}
-              >
-                <option value="">全部里程碑</option>
-                {(graph?.milestones ?? []).map((ms) => (
-                  <option key={ms} value={ms}>
-                    {ms}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                className={`btn ${statusFilter === "ready" ? "btn-active" : ""}`}
-                onClick={() =>
-                  setStatusFilter((prev) => (prev === "ready" ? "" : "ready"))
-                }
-              >
-                仅看 Ready
-              </button>
-              {scope === "project" && graph && graph.external_count > 0 && (
-                <label>
-                  <input type="checkbox" checked={showExternal}
-                    onChange={e => setShowExternal(e.target.checked)} />
-                  显示外部依赖 ({graph.external_count})
-                </label>
-              )}
-            </section>
-            <div className="dag-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={!owner || !repo || loading}
-                onClick={() => void fetchGraph(owner, repo, project, true)}
-              >
-                {loading ? "加载中..." : "刷新"}
-              </button>
-
-              <button
-                type="button"
-                className="btn"
-                title="切换浅色/深色主题"
-                onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-              >
-                {theme === "light" ? "深色" : "浅色"}
-              </button>
-            </div>
-          </aside>
-        )}
       </div>
       {drawer && <IssueDrawer issue={drawer} owner={owner} repo={repo}
         onClose={() => setDrawer(null)} onJumpTab={onJumpTab} />}

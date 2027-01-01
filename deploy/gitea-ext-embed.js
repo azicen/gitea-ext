@@ -170,20 +170,26 @@
 
   let currentLayoutMode = "viewport";
 
-  function setFooterHidden(hidden) {
-    const footer = document.querySelector(".page-footer, body > footer, footer");
-    if (!footer) return;
-    if (hidden) {
-      if (footer.dataset.giteaExtHidden !== "1") {
-        footer.dataset.giteaExtPrevDisplay = footer.style.display || "";
-        footer.dataset.giteaExtHidden = "1";
+  function setViewportLock(locked) {
+    function setLockedStyle(element, property, value) {
+      if (!element) return;
+      const key = "giteaExtViewport" + property[0].toUpperCase() + property.slice(1);
+      if (locked) {
+        if (element.dataset[key] === undefined) element.dataset[key] = element.style[property];
+        element.style[property] = value;
+      } else if (element.dataset[key] !== undefined) {
+        element.style[property] = element.dataset[key];
+        delete element.dataset[key];
       }
-      footer.style.display = "none";
-    } else if (footer.dataset.giteaExtHidden === "1") {
-      footer.style.display = footer.dataset.giteaExtPrevDisplay || "";
-      delete footer.dataset.giteaExtHidden;
-      delete footer.dataset.giteaExtPrevDisplay;
     }
+
+    const footer = document.querySelector(".page-footer, body > footer, footer");
+    const host = findMainContentContainer();
+    setLockedStyle(footer, "display", "none");
+    setLockedStyle(host, "paddingBottom", "0px");
+    setLockedStyle(host, "marginBottom", "0px");
+    setLockedStyle(document.documentElement, "overflowY", "hidden");
+    setLockedStyle(document.body, "overflowY", "hidden");
   }
 
   function applyFrameLayout(mode, height) {
@@ -194,16 +200,17 @@
     wrap.classList.add("ui", "container");
     wrap.style.width = "";
     if (mode === "auto") {
-      setFooterHidden(false);
-      wrap.style.padding = "12px 0 20px";
+      setViewportLock(false);
+      wrap.style.padding = "0 0 20px";
       box.style.minHeight = "460px";
       box.style.height = Math.max(460, Math.ceil(Number(height) || 460) + 4) + "px";
     } else {
-      setFooterHidden(true);
-      wrap.style.padding = "12px 0 12px";
+      setViewportLock(true);
+      wrap.style.padding = "0";
+      if (window.scrollY > 0) window.scrollTo(0, 0);
       const top = Math.round(box.getBoundingClientRect().top);
       box.style.minHeight = "360px";
-      box.style.height = Math.max(360, window.innerHeight - top - 16) + "px";
+      box.style.height = Math.max(360, window.innerHeight - top - 12) + "px";
     }
   }
 
@@ -263,12 +270,12 @@
   }
 
   function renderView(active = isDagView()) {
+    if (!active) setViewportLock(false);
     const host = findMainContentContainer();
     if (!host) return;
 
     let wrap = document.getElementById(FRAME_WRAP_ID);
     if (!active) {
-      setFooterHidden(false);
       if (wrap) wrap.style.display = "none";
       for (const child of host.children) {
         if (child.id !== FRAME_WRAP_ID && child.dataset.giteaExtHidden === "1") {
