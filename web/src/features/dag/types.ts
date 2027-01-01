@@ -15,6 +15,7 @@ export interface DagNodeData {
   status: NodeStatus;
   html_url: string;
   milestone: string;
+  milestone_id?: number;
   column: string;
   labels: string[];
   depends_on: number[];

@@ -112,6 +112,7 @@ function DagCanvas({focusIssue: requested, onJumpTab, onLocation}: DagProps) {
     if (requested) setPendingFocus(requested);
   }, [requested]);
   const [scope, setScope] = useState(initial.scope);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 800px)").matches);
   const [showExternal, setShowExternal] = useState(true);
   const sequence = useRef(0);
   const [owner, setOwner] = useState(initial.owner);
@@ -382,221 +383,232 @@ function DagCanvas({focusIssue: requested, onJumpTab, onLocation}: DagProps) {
 
   return (
     <div className="app">
-      <header className="toolbar">
-        <div className="toolbar-group">
-          {!(isEmbedded && owner && repo) && (
-            <form className="repo-form" onSubmit={handleSubmit}>
-              <input
-                className="repo-input"
-                placeholder="owner"
-                value={draftOwner}
-                onChange={(e) => setDraftOwner(e.target.value)}
-              />
-              <span>/</span>
-              <input
-                className="repo-input"
-                placeholder="repo"
-                value={draftRepo}
-                onChange={(e) => setDraftRepo(e.target.value)}
-              />
-              <input
-                className="repo-input repo-input-sm"
-                placeholder="看板ID"
-                value={draftProject}
-                onChange={(e) => setDraftProject(e.target.value)}
-              />
-              <button type="submit" className="btn btn-primary">
-                加载
-              </button>
-            </form>
-          )}
-          <div className="scope-switch">
-            <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
-            <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
-              onClick={() => changeScope("project")}>仅当前看板</button>
-          </div>
-        </div>
-
-        <div className="toolbar-group">
-          <select
-            className="select"
-            value={milestoneFilter}
-            onChange={(e) => setMilestoneFilter(e.target.value)}
-          >
-            <option value="">全部里程碑</option>
-            {(graph?.milestones ?? []).map((ms) => (
-              <option key={ms} value={ms}>
-                {ms}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className={`btn ${statusFilter === "ready" ? "btn-active" : ""}`}
-            onClick={() =>
-              setStatusFilter((prev) => (prev === "ready" ? "" : "ready"))
-            }
-          >
-            仅看 Ready
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            disabled={!owner || !repo || loading}
-            onClick={() => void fetchGraph(owner, repo, project, true)}
-          >
-            {loading ? "加载中..." : "刷新"}
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            title="切换浅色/深色主题"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-          >
-            {theme === "light" ? "深色" : "浅色"}
-          </button>
-        </div>
-      </header>
-
-      {graph && (
-        <div className="stats-bar">
-          <span
-            className={`stat-pill ${statusFilter === "" ? "is-selected" : ""}`}
-            onClick={() => setStatusFilter("")}
-          >
-            总计 <strong>{graph.summary.total}</strong>
-          </span>
-          {(
-            [
-              ["done", "已完成", graph.summary.done],
-              ["doing", "进行中", graph.summary.doing],
-              ["ready", "可执行", graph.summary.ready],
-              ["blocked", "阻塞", graph.summary.blocked],
-              ["todo", "待办", graph.summary.todo],
-            ] as const
-          ).map(([key, label, count]) => (
-            <span
-              key={key}
-              className={`stat-pill ${statusFilter === key ? "is-selected" : ""}`}
-              onClick={() =>
-                setStatusFilter((prev) => (prev === key ? "" : key))
-              }
-            >
-              <span className={`dot dot-${key}`} />
-              {label} <strong>{count}</strong>
-            </span>
-          ))}
-
-          <div className="progress-wrap">
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
+      <div className="dag-layout">
+        <div className="dag-main">
+          {error && <div className="banner banner-error"><Failure error={error}/></div>}
+          {graph?.has_cycle && (
+            <div className="banner banner-warn">
+              检测到循环依赖节点：{graph.cycle_nodes?.map((n) => `#${n}`).join(", ")}
             </div>
-            <span>
-              {graph.summary.done}/{graph.summary.total} ({pct}%)
-            </span>
-          </div>
-          {graph.scope === "project" && <>
-            <span className="stat-pill">外部依赖 {graph.external_count}</span>
-            <label><input type="checkbox" checked={showExternal}
-              onChange={e => setShowExternal(e.target.checked)} /> 显示外部依赖</label>
-          </>}
-        </div>
-      )}
+          )}
 
-      {error && <div className="banner banner-error"><Failure error={error}/></div>}
-      {graph?.has_cycle && (
-        <div className="banner banner-warn">
-          检测到循环依赖节点：{graph.cycle_nodes?.map((n) => `#${n}`).join(", ")}
+          <main className="canvas">
+            {!owner || !repo ? (
+              <div className="empty-state">
+                <div>请输入仓库的 owner / repo（可选填写 Project 看板 ID）</div>
+                <div>或通过 URL 参数访问：?owner=&lt;owner&gt;&amp;repo=&lt;repo&gt;&amp;project=1</div>
+              </div>
+            ) : flowNodes.length === 0 && !loading ? (
+              <div className="empty-state" onContextMenu={(event) => showMenu(event)}>
+                <div>当前筛选条件下没有可显示的 Issue 节点。</div>
+              </div>
+            ) : (
+              <ReactFlow
+                connectionMode={ConnectionMode.Loose}
+                onConnectStart={(_evt, { nodeId, handleType }) => {
+                  connectionStart.current = nodeId ? { nodeId, handleType } : null;
+                  didConnect.current = false;
+                }}
+                onConnect={() => { didConnect.current = true; }}
+                onConnectEnd={(event, connectionState) => {
+                  const start = connectionStart.current;
+                  const connected = didConnect.current;
+                  connectionStart.current = null;
+                  didConnect.current = false;
+                  if (!start?.handleType || connected || connectionState?.isValid) return;
+                  const touch = "changedTouches" in event && event.changedTouches[0];
+                  const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : event.target;
+                  if (!(target instanceof Element) || target.closest(".react-flow__node, .react-flow__handle")) return;
+                  if (!graph?.public_url) {
+                    setToast({ message: "缺少仓库地址，无法打开新建页" });
+                    return;
+                  }
+                  const issueNum = Number(start.nodeId);
+                  if (!Number.isSafeInteger(issueNum) || issueNum <= 0) return;
+                  const base = graph.public_url.replace(/\/$/, "");
+                  const path = `${base}/${encodeURIComponent(graph.owner)}/${encodeURIComponent(graph.repo)}/issues/new`;
+                  const downstream = start.handleType === "source";
+                  const query = new URLSearchParams();
+                  query.set(downstream ? "ext_blocked_by" : "ext_blocking", String(issueNum));
+                  if (graph.project > 0) {
+                    query.set("project", String(graph.project));
+                    query.set("ext_project", String(graph.project));
+                  }
+                  const milestone = graph.nodes.find((issue) => issue.number === issueNum)?.milestone?.trim();
+                  if (milestone) query.set("ext_milestone", milestone);
+                  window.open(`${path}?${query}`, "_blank", "noopener,noreferrer");
+                  setToast({ message: downstream
+                    ? `已打开新建下游任务页（保存后自动绑定前置 #${issueNum}）`
+                    : `已打开新建前置任务页（保存后将自动阻塞 #${issueNum}）` });
+                }}
+                nodes={flowNodes}
+                edges={flowEdges}
+                nodeTypes={nodeTypes}
+                minZoom={0.2}
+                maxZoom={1.6}
+                onNodeClick={onNodeClick}
+                onNodeDoubleClick={onNodeDoubleClick}
+                onNodeContextMenu={(event, node) => showMenu(event, node.data.issue)}
+                onPaneContextMenu={(event) => showMenu(event)}
+                onMoveStart={closeMenu}
+                onPaneClick={() => {
+                  closeMenu();
+                  setSelectedNum(null);
+                }}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background gap={18} size={1} color="var(--border)" />
+                <Controls showInteractive={false} />
+                <MiniMap
+                  pannable
+                  zoomable
+                  nodeStrokeWidth={2}
+                  nodeColor={(n) => {
+                    const s = (n.data as FlowNodeData)?.issue?.status;
+                    if (s === "done") return "#1a7f37";
+                    if (s === "doing") return "#0969da";
+                    if (s === "ready") return "#0d9488";
+                    if (s === "blocked") return "#cf222e";
+                    return "#8c959f";
+                  }}
+                  maskColor="rgba(128, 128, 128, 0.18)"
+                />
+              </ReactFlow>
+            )}
+            {!sidebarOpen && (
+              <button className="btn dag-expand" onClick={() => setSidebarOpen(true)}>展开面板</button>
+            )}
+          </main>
         </div>
-      )}
+        {sidebarOpen && (
+          <aside className="dag-sidebar">
+            <div className="dag-heading">
+              <strong>视图控制</strong>
+              <button className="btn" onClick={() => setSidebarOpen(false)}>收起</button>
+            </div>
+            {!isEmbedded && (
+              <form className="repo-form" onSubmit={handleSubmit}>
+                <input
+                  className="repo-input"
+                  placeholder="owner"
+                  value={draftOwner}
+                  onChange={(e) => setDraftOwner(e.target.value)}
+                />
+                <input
+                  className="repo-input"
+                  placeholder="repo"
+                  value={draftRepo}
+                  onChange={(e) => setDraftRepo(e.target.value)}
+                />
+                <input
+                  className="repo-input"
+                  placeholder="看板ID"
+                  value={draftProject}
+                  onChange={(e) => setDraftProject(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary">
+                  加载
+                </button>
+              </form>
+            )}
+            <section>
+              <h3>视图范围</h3>
+              <div className="scope-switch">
+                <button className="btn" aria-pressed={scope === "repo"} onClick={() => changeScope("repo")}>全仓库</button>
+                <button className="btn" aria-pressed={scope === "project"} disabled={!(Number(project) > 0)}
+                  onClick={() => changeScope("project")}>仅当前看板</button>
+              </div>
+            </section>
+            {graph && (
+              <>
+                <section>
+                  <h3>完成进度</h3>
+                  <div className="progress-wrap">
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span>
+                      {graph.summary.done}/{graph.summary.total} ({pct}%)
+                    </span>
+                  </div>
+                </section>
+                <section>
+                  <h3>状态筛选</h3>
+                  {([
+                    ["", "总计", graph.summary.total],
+                    ["done", "已完成", graph.summary.done],
+                    ["doing", "进行中", graph.summary.doing],
+                    ["ready", "可执行", graph.summary.ready],
+                    ["blocked", "阻塞", graph.summary.blocked],
+                    ["todo", "待办", graph.summary.todo],
+                  ] as const).map(([key, label, count]) => (
+                    <button
+                      key={key}
+                      className="stat-pill"
+                      aria-pressed={statusFilter === key}
+                      onClick={() => setStatusFilter(prev => prev === key ? "" : key)}
+                    >
+                      <span className={`dot dot-${key || "total"}`} />
+                      {label} <strong>{count}</strong>
+                    </button>
+                  ))}
+                </section>
+              </>
+            )}
+            <section>
+              <h3>筛选条件</h3>
+              <select aria-label="里程碑"
+                className="select"
+                value={milestoneFilter}
+                onChange={(e) => setMilestoneFilter(e.target.value)}
+              >
+                <option value="">全部里程碑</option>
+                {(graph?.milestones ?? []).map((ms) => (
+                  <option key={ms} value={ms}>
+                    {ms}
+                  </option>
+                ))}
+              </select>
 
-      <main className="canvas-wrap">
-        {!owner || !repo ? (
-          <div className="empty-state">
-            <div>请输入 Gitea 仓库的 owner / repo（可选填写 Project 看板 ID）</div>
-            <div>或通过 URL 参数访问：?owner=alice&amp;repo=demo&amp;project=1</div>
-          </div>
-        ) : flowNodes.length === 0 && !loading ? (
-          <div className="empty-state" onContextMenu={(event) => showMenu(event)}>
-            <div>当前筛选条件下没有可显示的 Issue 节点。</div>
-          </div>
-        ) : (
-          <ReactFlow
-            connectionMode={ConnectionMode.Loose}
-            onConnectStart={(_evt, { nodeId, handleType }) => {
-              connectionStart.current = nodeId ? { nodeId, handleType } : null;
-              didConnect.current = false;
-            }}
-            onConnect={() => { didConnect.current = true; }}
-            onConnectEnd={(event, connectionState) => {
-              const start = connectionStart.current;
-              const connected = didConnect.current;
-              connectionStart.current = null;
-              didConnect.current = false;
-              if (!start?.handleType || connected || connectionState?.isValid) return;
-              const touch = "changedTouches" in event && event.changedTouches[0];
-              const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : event.target;
-              if (!(target instanceof Element) || target.closest(".react-flow__node, .react-flow__handle")) return;
-              if (!graph?.public_url) {
-                setToast({ message: "缺少 Gitea 地址，无法打开新建页" });
-                return;
-              }
-              const issueNum = Number(start.nodeId);
-              if (!Number.isSafeInteger(issueNum) || issueNum <= 0) return;
-              const base = graph.public_url.replace(/\/$/, "");
-              const path = `${base}/${encodeURIComponent(graph.owner)}/${encodeURIComponent(graph.repo)}/issues/new`;
-              const downstream = start.handleType === "source";
-              const query = new URLSearchParams();
-              query.set(downstream ? "ext_blocked_by" : "ext_blocking", String(issueNum));
-              if (graph.project > 0) {
-                query.set("project", String(graph.project));
-                query.set("ext_project", String(graph.project));
-              }
-              const milestone = graph.nodes.find((issue) => issue.number === issueNum)?.milestone?.trim();
-              if (milestone) query.set("ext_milestone", milestone);
-              window.open(`${path}?${query}`, "_blank", "noopener,noreferrer");
-              setToast({ message: downstream
-                ? `已打开新建下游任务页（保存后自动绑定前置 #${issueNum}）`
-                : `已打开新建前置任务页（保存后将自动阻塞 #${issueNum}）` });
-            }}
-            nodes={flowNodes}
-            edges={flowEdges}
-            nodeTypes={nodeTypes}
-            minZoom={0.2}
-            maxZoom={1.6}
-            onNodeClick={onNodeClick}
-            onNodeDoubleClick={onNodeDoubleClick}
-            onNodeContextMenu={(event, node) => showMenu(event, node.data.issue)}
-            onPaneContextMenu={(event) => showMenu(event)}
-            onMoveStart={closeMenu}
-            onPaneClick={() => {
-              closeMenu();
-              setSelectedNum(null);
-            }}
-            proOptions={{ hideAttribution: true }}
-          >
-            <Background gap={18} size={1} color="var(--border)" />
-            <Controls showInteractive={false} />
-            <MiniMap
-              pannable
-              zoomable
-              nodeStrokeWidth={2}
-              nodeColor={(n) => {
-                const s = (n.data as FlowNodeData)?.issue?.status;
-                if (s === "done") return "#1a7f37";
-                if (s === "doing") return "#0969da";
-                if (s === "ready") return "#0d9488";
-                if (s === "blocked") return "#cf222e";
-                return "#8c959f";
-              }}
-              maskColor="rgba(128, 128, 128, 0.18)"
-            />
-          </ReactFlow>
+              <button
+                type="button"
+                className={`btn ${statusFilter === "ready" ? "btn-active" : ""}`}
+                onClick={() =>
+                  setStatusFilter((prev) => (prev === "ready" ? "" : "ready"))
+                }
+              >
+                仅看 Ready
+              </button>
+              {scope === "project" && graph && graph.external_count > 0 && (
+                <label>
+                  <input type="checkbox" checked={showExternal}
+                    onChange={e => setShowExternal(e.target.checked)} />
+                  显示外部依赖 ({graph.external_count})
+                </label>
+              )}
+            </section>
+            <div className="dag-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={!owner || !repo || loading}
+                onClick={() => void fetchGraph(owner, repo, project, true)}
+              >
+                {loading ? "加载中..." : "刷新"}
+              </button>
+
+              <button
+                type="button"
+                className="btn"
+                title="切换浅色/深色主题"
+                onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              >
+                {theme === "light" ? "深色" : "浅色"}
+              </button>
+            </div>
+          </aside>
         )}
-      </main>
+      </div>
       {drawer && <IssueDrawer issue={drawer} owner={owner} repo={repo}
         onClose={() => setDrawer(null)} onJumpTab={onJumpTab} />}
       {menu && (

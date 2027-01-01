@@ -49,6 +49,7 @@ type Node struct {
 	Status           NodeStatus `json:"status"`
 	HTMLURL          string     `json:"html_url"`
 	Milestone        string     `json:"milestone"`
+	MilestoneID      int64      `json:"milestone_id,omitempty"`
 	Column           string     `json:"column"`
 	Labels           []string   `json:"labels"`
 	DependsOn        []int64    `json:"depends_on"`
@@ -305,9 +306,10 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 		sort.Strings(labels)
 
 		ms := ""
+		var msID int64
 		if it.Milestone != nil {
 			ms = it.Milestone.Title
-
+			msID = it.Milestone.ID
 		}
 
 		col := ""
@@ -343,7 +345,8 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 			State:     it.State,
 			Status:    status,
 			HTMLURL:   htmlURL,
-			Milestone: ms,
+			Milestone:   ms,
+			MilestoneID: msID,
 			Column:    col,
 			Labels:    labels,
 			DependsOn: deps,

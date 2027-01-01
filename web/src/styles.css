@@ -64,43 +64,89 @@ body,
   height: 100%;
 }
 
-.toolbar {
+.dag-layout {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  padding: 10px 14px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
 }
 
-.toolbar-group {
+.dag-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+}
+
+.dag-expand {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  box-shadow: var(--shadow);
+}
+
+.dag-sidebar {
+  width: 248px;
+  flex: none;
+  height: 100%;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 800px) {
+  .dag-sidebar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    max-width: 100%;
+    z-index: 10;
+    box-shadow: var(--shadow);
+  }
+}
+
+.dag-heading, .dag-actions {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.repo-form {
+.dag-heading { font-size: 15px; }
+.dag-actions { margin-top: auto; }
+.dag-sidebar .btn { justify-content: center; }
+.dag-actions .btn, .scope-switch .btn { flex: 1; padding-inline: 4px; }
+.scope-switch .btn:first-child { border-radius: 6px 0 0 6px; }
+.scope-switch .btn:last-child { border-radius: 0 6px 6px 0; }
+.dag-sidebar .btn:disabled { opacity: 0.5; cursor: default; }
+.dag-sidebar h3 { margin: 0 0 2px; font-size: 13px; color: var(--text-muted); }
+.dag-sidebar .select { width: 100%; }
+
+.dag-sidebar section, .repo-form {
   display: flex;
-  align-items: center;
+  flex: none;
+  flex-direction: column;
   gap: 6px;
 }
 
 .repo-input {
-  width: 110px;
+  width: 100%;
   padding: 4px 8px;
   font-size: 13px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-}
-
-.repo-input-sm {
-  width: 68px;
 }
 
 .btn {
@@ -147,35 +193,33 @@ body,
   color: var(--text);
 }
 
-.stats-bar {
+.stat-pill {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.stat-pill:hover { background: var(--surface-alt); }
+.stat-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--doing-bg);
+}
+
+.stat-pill strong {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
   background: var(--surface-alt);
-  border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
 
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  user-select: none;
-}
-
-.stat-pill.is-selected {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
+.dot-total { background: var(--text-muted); }
 .dot {
   width: 8px;
   height: 8px;
@@ -192,12 +236,12 @@ body,
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .progress-track {
-  width: 110px;
+  flex: 1;
   height: 7px;
   background: var(--border);
   border-radius: 999px;
@@ -226,10 +270,10 @@ body,
   color: #7a4f01;
 }
 
-.canvas-wrap {
+.dag-main .canvas {
   flex: 1;
   position: relative;
-  min-height: 360px;
+  min-height: 0;
 }
 
 .empty-state {
@@ -467,7 +511,7 @@ body,
   pointer-events: none;
 }
 
-.scope-switch { display: inline-flex; gap: 2px; }
+.scope-switch { display: flex; }
 .scope-switch [aria-pressed="true"] { background: var(--doing-bg); color: var(--accent); border-color: currentColor; }
 .dag-node.is-external { border-style: dashed; background: var(--surface-alt); }
 .is-external .external-label { color: var(--accent); font-weight: 600; }

@@ -168,27 +168,48 @@
     return scope === "repo" || scope === "project" ? scope : projectId ? "project" : "repo";
   }
 
+  let currentLayoutMode = "viewport";
+
+  function setFooterHidden(hidden) {
+    const footer = document.querySelector(".page-footer, body > footer, footer");
+    if (!footer) return;
+    if (hidden) {
+      if (footer.dataset.giteaExtHidden !== "1") {
+        footer.dataset.giteaExtPrevDisplay = footer.style.display || "";
+        footer.dataset.giteaExtHidden = "1";
+      }
+      footer.style.display = "none";
+    } else if (footer.dataset.giteaExtHidden === "1") {
+      footer.style.display = footer.dataset.giteaExtPrevDisplay || "";
+      delete footer.dataset.giteaExtHidden;
+      delete footer.dataset.giteaExtPrevDisplay;
+    }
+  }
+
   function applyFrameLayout(mode, height) {
+    currentLayoutMode = mode;
     const wrap = document.getElementById(FRAME_WRAP_ID);
     const box = wrap?.firstElementChild;
     if (!wrap || !box) return;
+    wrap.classList.add("ui", "container");
+    wrap.style.width = "";
     if (mode === "auto") {
-      wrap.classList.add("ui", "container");
-      wrap.style.width = "";
+      setFooterHidden(false);
       wrap.style.padding = "12px 0 20px";
-      const h = Math.max(460, Math.ceil(Number(height) || 460) + 4);
       box.style.minHeight = "460px";
-      box.style.height = `${h}px`;
+      box.style.height = Math.max(460, Math.ceil(Number(height) || 460) + 4) + "px";
     } else {
-      wrap.classList.remove("ui", "container");
-      wrap.style.width = "100%";
-      wrap.style.padding = "0 16px 16px";
+      setFooterHidden(true);
+      wrap.style.padding = "12px 0 12px";
       const top = Math.round(box.getBoundingClientRect().top);
-      const h = Math.max(560, window.innerHeight - top - 20);
-      box.style.minHeight = "560px";
-      box.style.height = `${h}px`;
+      box.style.minHeight = "360px";
+      box.style.height = Math.max(360, window.innerHeight - top - 16) + "px";
     }
   }
+
+  window.addEventListener("resize", () => {
+    if (isDagView() && currentLayoutMode === "viewport") applyFrameLayout("viewport");
+  });
 
   window.addEventListener("message", (event) => {
     if (event.origin !== window.location.origin) return;
@@ -247,6 +268,7 @@
 
     let wrap = document.getElementById(FRAME_WRAP_ID);
     if (!active) {
+      setFooterHidden(false);
       if (wrap) wrap.style.display = "none";
       for (const child of host.children) {
         if (child.id !== FRAME_WRAP_ID && child.dataset.giteaExtHidden === "1") {

@@ -14,14 +14,16 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
   const runs=useLoad([owner,repo],()=>listDispatches({owner,repo}));
   const pending=rulings.data?.filter(r=>r.category==="needs_user" && r.status==="pending");
   const nodes=graph.data?.nodes?.filter(n=>!n.external)??[];
-  const groups=new Map<string,{done:number;total:number}>();
+  const groups=new Map<string,{id?:number;done:number;total:number}>();
   for(const node of nodes){
     const key=node.milestone||"未分配";
     const group=groups.get(key)??{done:0,total:0};
+    if(!group.id && node.milestone_id)group.id=node.milestone_id;
     group.total++;
     if(node.status==="done")group.done++;
     groups.set(key,group);
   }
+  const publicBase=graph.data?.public_url?.replace(/\/$/,"")||"";
   const s=graph.data?.summary;
   const stats={"总任务":s?.total,"已完成":s?.done,"进行中":s?.doing,"可执行":s?.ready,"阻塞":s?.blocked,"待我拍板":pending?.length};
   return <>
@@ -36,8 +38,11 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
       </section>
       <section><h3>里程碑（REQ）</h3>
         {!groups.size && "暂无进度"}
-        {[...groups].map(([name,g])=><div key={name}>{name} · {g.done}/{g.total} · {Math.round(100*g.done/g.total)}%
-          <progress value={g.done} max={g.total}/></div>)}
+        {[...groups].map(([name,g])=>{
+          const href=g.id && publicBase?`${publicBase}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestone/${g.id}`:"";
+          return <div key={name}>{href?<a href={href} target="_blank" rel="noopener noreferrer">{name} ↗</a>:name} · {g.done}/{g.total} · {Math.round(100*g.done/g.total)}%
+            <progress value={g.done} max={g.total}/></div>;
+        })}
       </section>
     </div>
     <h3>任务快览</h3>
