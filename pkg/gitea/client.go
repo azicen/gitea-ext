@@ -594,7 +594,15 @@ func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error
 		OK   bool
 		Data []User
 	}
-	if err := c.getJSON(ctx, "/api/v1/users/search?limit=100", auth, &result); err != nil {
+	var err error
+	if auth.Cookie != "" || auth.Authorization != "" {
+		caller := *c
+		caller.token = ""
+		err = caller.doJSON(ctx, http.MethodGet, "/api/v1/users/search?limit=100", auth, nil, &result)
+	} else {
+		err = c.getJSON(ctx, "/api/v1/users/search?limit=100", auth, &result)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if !result.OK {
