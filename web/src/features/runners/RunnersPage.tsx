@@ -35,7 +35,7 @@ function Settings({slot,users}:{slot?:AgentSlot;users:GiteaUser[]}) {
   const step=(delta:number)=>setCount(String(Math.max(1,(Number(count)||0)+delta)));
   return <>
     <div className="slot-fields">
-      {!slot && <label><span>槽位名</span><input name="name" required pattern=".*\S.*" placeholder="例如 agent-codex"/></label>}
+      {!slot && <label><span>智能体名称</span><input name="name" required pattern=".*\S.*" placeholder="例如 agent-codex"/></label>}
       <label><span>Gitea 绑定账号</span>{users.length ? <select name="gitea_username" value={account} onChange={e=>setAccount(e.target.value)}>
         <option value="">未绑定</option>
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
@@ -108,7 +108,7 @@ export function RunnersPage(_props:PageProps) {
       setMessage(slot.name+(enabled?" 已启用":" 已暂停"));
       refresh(v=>v+1);
     } catch(e){
-      setMessage(e instanceof ApiError && e.status===403?"修改槽位需要站点管理员权限":"保存失败："+String(e));
+      setMessage(e instanceof ApiError && e.status===403?"修改智能体需要站点管理员权限":"保存失败："+String(e));
     } finally {setSaving(false)}
   }
 
@@ -118,7 +118,7 @@ export function RunnersPage(_props:PageProps) {
     const values=new FormData(form);
     const field=(key:string)=>String(values.get(key)??"").trim();
     const name=slot?.name??field("name");
-    if(!slot && data?.slots.some(s=>s.name===name))return setMessage("槽位已存在，请在下方编辑");
+    if(!slot && data?.slots.some(s=>s.name===name))return setMessage("智能体已存在，请在下方编辑");
     const roles=values.getAll("roles").map(String);
     if(slot && !roles.length)return setMessage("请至少选择一个角色");
     setSaving(true);
@@ -133,15 +133,15 @@ export function RunnersPage(_props:PageProps) {
       setMessage(name+" 已保存");
       refresh(v=>v+1);
     } catch(e){
-      setMessage(e instanceof ApiError && e.status===403?"保存槽位需要站点管理员权限":"保存失败："+String(e));
+      setMessage(e instanceof ApiError && e.status===403?"保存智能体需要站点管理员权限":"保存失败："+String(e));
     } finally {setSaving(false)}
   }
 
   return <>
     <div className="runners-head">
       <div>
-        <h3>Agent 运行器与槽位</h3>
-        <span className="muted">查看在线运行器与各槽位状态，按需展开编辑绑定账号、模型与并发参数</span>
+        <h3>运行器与智能体</h3>
+        <span className="muted">查看在线运行器与各智能体状态，按需展开编辑绑定账号、模型与并发参数</span>
       </div>
       {message && <span className="chip running" role="status">{message}</span>}
     </div>
@@ -168,14 +168,14 @@ export function RunnersPage(_props:PageProps) {
     </section>
     <section>
       <div className="section-head">
-        <h3>Agent 槽位</h3>
-        <span className="muted">共 {data?.slots.length??0} 个槽位</span>
+        <h3>智能体配置</h3>
+        <span className="muted">共 {data?.slots.length??0} 个智能体</span>
       </div>
       <details className="slot-add">
-        <summary>+ 手动新增槽位</summary>
+        <summary>+ 手动新增智能体</summary>
         <form className="slot-add-form" onSubmit={e=>submit(e)}>
           <Settings key={formKey} users={users}/>
-          <div className="slot-add-actions"><button className="primary" disabled={saving || !data}>新增槽位</button></div>
+          <div className="slot-add-actions"><button className="primary" disabled={saving || !data}>新增智能体</button></div>
         </form>
       </details>
       <div className="slot-list">

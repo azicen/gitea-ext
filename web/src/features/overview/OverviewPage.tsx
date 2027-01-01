@@ -7,9 +7,9 @@ import {formatRole,Run,useLoad,type PageProps} from "../shared";
 function SlotPanel({jump}:Pick<PageProps,"jump">) {
   const slots=useLoad("slots",fetchSlots);
   return <section>
-    <div className="section-head"><h3>Agent 槽位</h3><button onClick={()=>jump("runners")}>管理运行器</button></div>
+    <div className="section-head"><h3>可用智能体</h3><button onClick={()=>jump("runners")}>管理运行器</button></div>
     {slots.notice}
-    {slots.data?.length===0 && <p className="muted">暂无已注册槽位，启动 gitea-ext-runner 后将自动注册</p>}
+    {slots.data?.length===0 && <p className="muted">暂无已注册智能体，启动 gitea-ext-runner 后将自动注册</p>}
     {!!slots.data?.length && <div className="slot-overview">
       {slots.data.map(slot=><div className="slot-overview-row" key={slot.name}>
         <strong className="slot-overview-name">{slot.name}{slot.gitea_username && slot.gitea_username!==slot.name && ` @${slot.gitea_username}`}</strong>
@@ -63,7 +63,6 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
         })}
       </section>
     </div>
-    <SlotPanel jump={jump}/>
     <h3>任务快览</h3>
     <div className="columns">{(Object.keys(columns) as (keyof typeof columns)[]).map(key=>{
       const tasks=nodes.filter(n=>n.status===key);
@@ -78,5 +77,6 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
       {runs.data?.slice(0,5).map(run=><div className="line" key={run.id}><Run run={run}/></div>)}
       <button onClick={()=>jump("dispatches")}>查看全部派发</button>
     </section>
+    <SlotPanel jump={jump}/>
   </>;
 }
