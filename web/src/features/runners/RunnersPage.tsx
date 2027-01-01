@@ -45,7 +45,7 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
       <label><span>Gitea 账号</span>{users.length ? <select name="gitea_username" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}>
         <option value="">未绑定</option>
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
-        {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.full_name && `（${u.full_name}）`}</option>)}
+        {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.type==="Bot"?"（机器人）":u.full_name?`（${u.full_name}）`:""}</option>)}
       </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}/>}</label>
       <label><span>Harness</span><Choice name="harness" current={harness} options={harnesses.map(h=>h.name)} onChange={value=>{setHarness(value);setChanged(true)}}/></label>
       <label><span>模型</span><Choice key={"model:"+harness} name="model" current={changed?selected?.available_models?.[0]:agent?.model} options={selected?.available_models}/></label>

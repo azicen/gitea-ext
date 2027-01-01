@@ -601,34 +601,45 @@ type User struct {
 	Login    string `json:"login"`
 	Username string `json:"username"`
 	FullName string `json:"full_name"`
+	Type     string `json:"type,omitempty"`
 }
 
 func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error) {
-	var result struct {
-		OK   bool
-		Data []User
+	doGet := func(path string, out any) error {
+		if auth.Cookie != "" || auth.Authorization != "" {
+			caller := *c
+			caller.token = ""
+			return caller.doJSON(ctx, http.MethodGet, path, auth, nil, out)
+		}
+		return c.getJSON(ctx, path, auth, out)
 	}
-	var err error
-	if auth.Cookie != "" || auth.Authorization != "" {
-		caller := *c
-		caller.token = ""
-		err = caller.doJSON(ctx, http.MethodGet, "/api/v1/users/search?limit=100", auth, nil, &result)
-	} else {
-		err = c.getJSON(ctx, "/api/v1/users/search?limit=100", auth, &result)
+	var users []User
+	if err := doGet("/api/v1/admin/users?limit=100", &users); err != nil {
+		var result struct {
+			OK   bool
+			Data []User
+		}
+		if searchErr := doGet("/api/v1/users/search?limit=100", &result); searchErr != nil {
+			return nil, searchErr
+		}
+		if !result.OK {
+			return nil, fmt.Errorf("gitea user search failed")
+		}
+		users = result.Data
 	}
-	if err != nil {
-		return nil, err
-	}
-	if !result.OK {
-		return nil, fmt.Errorf("gitea user search failed")
-	}
-	users := result.Data
 	for i, u := range users {
 		if u.Username == "" {
 			users[i].Username = u.Login
 		}
 	}
-	sort.SliceStable(users, func(i, j int) bool { return users[i].Username < users[j].Username })
+	sort.SliceStable(users, func(i, j int) bool {
+		bi := strings.EqualFold(users[i].Type, "bot")
+		bj := strings.EqualFold(users[j].Type, "bot")
+		if bi != bj {
+			return bi
+		}
+		return users[i].Username < users[j].Username
+	})
 	return users, nil
 }
 

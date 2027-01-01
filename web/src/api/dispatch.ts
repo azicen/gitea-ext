@@ -19,7 +19,7 @@ export const getDispatch=(id:number)=>apiRequest<DispatchRun>(path+"/"+id);
 export const createDispatch=(payload:Create)=>write<DispatchRun>(path,payload);
 export const updateDispatch=(id:number,patch:Patch)=>write<DispatchRun>(path+"/"+id,patch,"PATCH");
 
-export type GiteaUser = {username:string; full_name:string};
+export type GiteaUser = {username:string; full_name:string; type?:string};
 export const fetchGiteaUsers=()=>list<GiteaUser>("api/v1/gitea/users",{}).catch(()=>[]);
 
 export type Agent = {
