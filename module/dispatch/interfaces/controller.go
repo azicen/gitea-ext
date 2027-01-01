@@ -15,7 +15,7 @@ import (
 
 type Controller struct {
 	repoweb.Resolver
-	userLister func(context.Context, gitea.AuthHeaders) ([]gitea.User, error)
+	userLister func(context.Context, string, string, gitea.AuthHeaders) ([]gitea.User, error)
 	s          *domain.Service
 	a          *server.Authenticator
 }
@@ -289,7 +289,7 @@ func (c *Controller) dispatchHeartbeat(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, struct{}{}, c.s.HeartbeatDispatch(r.Context(), id, in.RunnerID, in.Stage, in.LeaseSeconds))
 }
 
-func (c *Controller) SetUserLister(list func(context.Context, gitea.AuthHeaders) ([]gitea.User, error)) {
+func (c *Controller) SetUserLister(list func(context.Context, string, string, gitea.AuthHeaders) ([]gitea.User, error)) {
 	c.userLister = list
 }
 
@@ -300,13 +300,14 @@ func (c *Controller) users(w http.ResponseWriter, r *http.Request) {
 	}
 	items := []map[string]string{}
 	if c.userLister != nil {
-		users, err := c.userLister(r.Context(), gitea.AuthHeaders{Authorization: r.Header.Get("Authorization"), Cookie: r.Header.Get("Cookie")})
+		q := r.URL.Query()
+		users, err := c.userLister(r.Context(), q.Get("owner"), q.Get("repo"), gitea.AuthHeaders{Authorization: r.Header.Get("Authorization"), Cookie: r.Header.Get("Cookie")})
 		if err != nil {
 			fail(w, http.StatusBadGateway, errors.New("gitea user search failed"))
 			return
 		}
 		for _, u := range users {
-			items = append(items, map[string]string{"username": u.Username, "full_name": u.FullName})
+			items = append(items, map[string]string{"username": u.Username, "full_name": u.FullName, "type": u.Type})
 		}
 	}
 	server.WriteJSON(w, 200, map[string]any{"items": items})

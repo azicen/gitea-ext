@@ -82,15 +82,15 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
   </>;
 }
 
-export function RunnersPage(_props:PageProps) {
+export function RunnersPage({owner,repo}:PageProps) {
   const [users,setUsers]=useState<GiteaUser[]>([]);
   const [formKey,setFormKey]=useState(0);
   const [editing,setEditing]=useState<string | null>(null);
   useEffect(()=>{
     let active=true;
-    fetchGiteaUsers().then(items=>{if(active)setUsers(items)});
+    fetchGiteaUsers(owner,repo).then(items=>{if(active)setUsers(items)});
     return ()=>{active=false};
-  },[]);
+  },[owner,repo]);
   const [revision,refresh]=useState(0);
   const [data,setData]=useState<{runners:AgentRunner[];agents:Agent[];harnesses:HarnessInfo[]}>();
   const [error,setError]=useState("");

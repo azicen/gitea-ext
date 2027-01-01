@@ -100,13 +100,13 @@ func TestGiteaUsers(t *testing.T) {
 		}
 	}
 	check(`{"items":[]}`)
-	c.SetUserLister(func(_ context.Context, a gitea.AuthHeaders) ([]gitea.User, error) {
+	c.SetUserLister(func(_ context.Context, _, _ string, a gitea.AuthHeaders) ([]gitea.User, error) {
 		if a.Cookie != "test=1" {
 			t.Error("missing cookie")
 		}
-		return []gitea.User{{Username: "a", FullName: "A"}}, nil
+		return []gitea.User{{Username: "a", FullName: "A", Type: "Bot"}}, nil
 	})
-	check(`{"items":[{"full_name":"A","username":"a"}]}`)
+	check(`{"items":[{"full_name":"A","type":"Bot","username":"a"}]}`)
 }
 
 func TestListHarnessOptions(t *testing.T) {

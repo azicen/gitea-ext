@@ -643,6 +643,61 @@ func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error
 	return users, nil
 }
 
+func (c *Client) ListUsersForRepo(ctx context.Context, owner, repo string, auth AuthHeaders) ([]User, error) {
+	byName := map[string]User{}
+	merge := func(list []User) {
+		for _, u := range list {
+			if u.Username == "" {
+				u.Username = u.Login
+			}
+			if u.Username == "" {
+				continue
+			}
+			if prev, ok := byName[u.Username]; ok {
+				if prev.Type == "" && u.Type != "" {
+					prev.Type = u.Type
+				}
+				if prev.FullName == "" && u.FullName != "" {
+					prev.FullName = u.FullName
+				}
+				byName[u.Username] = prev
+				continue
+			}
+			byName[u.Username] = u
+		}
+	}
+	var lastErr error
+	if users, err := c.ListUsers(ctx, auth); err == nil {
+		merge(users)
+	} else {
+		lastErr = err
+	}
+	if owner != "" && repo != "" {
+		var collabs []User
+		if err := c.getJSON(ctx, repoPath(owner, repo)+"/collaborators", auth, &collabs); err == nil {
+			merge(collabs)
+		} else if len(byName) == 0 {
+			lastErr = err
+		}
+	}
+	if len(byName) == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	users := make([]User, 0, len(byName))
+	for _, u := range byName {
+		users = append(users, u)
+	}
+	sort.SliceStable(users, func(i, j int) bool {
+		bi := strings.EqualFold(users[i].Type, "bot")
+		bj := strings.EqualFold(users[j].Type, "bot")
+		if bi != bj {
+			return bi
+		}
+		return users[i].Username < users[j].Username
+	})
+	return users, nil
+}
+
 func (c *Client) GetPullRequest(ctx context.Context, owner, repo string, n int64) (PullRequest, error) {
 	var p PullRequest
 	err := c.getJSON(ctx, fmt.Sprintf("%s/pulls/%d", repoPath(owner, repo), n), AuthHeaders{}, &p)
