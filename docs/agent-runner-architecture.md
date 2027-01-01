@@ -109,20 +109,31 @@ flowchart TD
 
 ---
 
-## 4. Agent 槽位池（`agent_slots`）
+## 4. Agent 槽位池（`agent_slots`）与 Runner 注册制
 
-槽位状态持久化在 `gitea-ext` 的 SQLite 中，不依赖任何客户端内存状态：
+槽位与 Runner 状态持久化在 `gitea-ext` 的 SQLite 中，不依赖任何客户端内存状态：
 
+- **Runner 注册与心跳（控制面防腐层）**：
+  - `gitea-ext` 只认标准派发协议，不关心 `gitea-ext-runner` 运行在什么环境。
+  - 每个 `gitea-ext-runner` 守护进程启动时向 `gitea-ext` 注册自身 `runner_id` 与能力清单（可用 `agent`、支持的 `roles`、单机并发上限、默认 `model`/`effort`），并定期发心跳保活；心跳超时自动标记离线，不再派单。
+  - **部署拓扑完全自由、支持混部**：
+    - 本机跑 1 个 `gitea-ext-runner` 管理多个本地 CLI（适合 OAuth 订阅登录）；
+    - K8s 中 1 个统一大容器内置多种 Agent；
+    - K8s 中每种 Agent 拆成独立容器（各自仅挂载自身凭据）；
+    - 本机 Runner 与 K8s Runner 同时在线混部，按各自声明的 Agent 能力自动领单。
 - **槽位表 `agent_slots`**：`name`、`roles`（支持的角色列表）、`max_concurrency`（默认 1）、`enabled`（额度耗尽可一键暂停）、`default_model`、`default_effort`、`priority`。
 - **实时空闲计算**：
   `free_slots = max_concurrency - COUNT(dispatch_runs WHERE agent_name = X AND status = 'running')`
-- **原子领单占槽**：在 SQLite 事务内校验 `running < max_concurrency` 后再将任务状态切为 `running`（满额返回 `409 Conflict`），彻底避免并发抢槽。
+- **原子领单占槽**：在 SQLite 事务内校验 `running < max_concurrency` 且 Runner 在线后再将任务切为 `running`（满额返回 `409 Conflict`），彻底避免并发抢槽。
 
 ---
 
-## 5. 统一 `AgentRunner` 适配器接口
+## 5. 统一 `AgentRunner` 防腐层与适配器接口
 
-所有不同 CLI / 模型 / 容器执行后端统一收口到一个薄 Adapter 接口，上层三套 Loop 与具体 Agent 实现完全解耦：
+`gitea-ext-runner` 作为极薄的常驻守护进程，在内部拆出两层防腐边界：**CLI 适配器（Adapter）** 与 **执行器后端（Executor）**，使上层三套 Loop 与具体 Agent CLI、底层运行形态完全解耦：
+
+- **CLI 适配器（Adapter）**：屏蔽不同 CLI（`codex` / `claude` / `kimi` / `copilot` / `agy` 等）的命令参数、输出解析与限流报错格式。
+- **执行器后端（Executor）**：屏蔽底层启动方式——可先用 `LocalProcessExecutor`（本机 `worktree` 直接拉起 CLI），后续平滑切换为 `DockerExecutor`（按任务启动、跑完即杀 + 共享依赖缓存卷）或 `K8sJobExecutor`，守护进程、领单协议与 PR/裁决收尾逻辑零改动。
 
 ### 5.1 统一入参（`TaskRequest`）
 - `work_dir`：已隔离好的工作目录（独立 `git worktree` 或容器挂载路径）
