@@ -1,0 +1,44 @@
+{
+  "runner_id": "runner-01",
+  "control_plane_url": "https://git.example.com/_ext/dag",
+  "agents": [
+    {
+      "name": "agent-codex",
+      "adapter": "codex",
+      "roles": [
+        "executor"
+      ],
+      "gitea_token_env": "GITEA_TOKEN_CODEX"
+    },
+    {
+      "name": "agent-claude",
+      "adapter": "claude",
+      "roles": [
+        "executor"
+      ],
+      "gitea_token_env": "GITEA_TOKEN_CLAUDE"
+    },
+    {
+      "name": "agent-kimi",
+      "adapter": "command",
+      "roles": [
+        "executor"
+      ],
+      "gitea_token_env": "GITEA_TOKEN_KIMI",
+      "command": [
+        "kimi"
+      ]
+    },
+    {
+      "name": "arbiter-copilot",
+      "adapter": "command",
+      "roles": [
+        "arbiter"
+      ],
+      "gitea_token_env": "GITEA_TOKEN_COPILOT",
+      "command": [
+        "copilot"
+      ]
+    }
+  ]
+}

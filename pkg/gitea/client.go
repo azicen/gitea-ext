@@ -529,3 +529,55 @@ func (c *Client) RemoveIssueLabel(ctx context.Context, owner, repo string, index
 	}
 	return err
 }
+
+type RepoInfo struct {
+	DefaultBranch string `json:"default_branch"`
+	CloneURL      string `json:"clone_url"`
+}
+type PullRequest struct {
+	ID      int64
+	Number  int64
+	Title   string
+	HTMLURL string `json:"html_url"`
+	State   string
+	Head    struct{ Ref string }
+}
+type CreatePullRequestOption struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Head  string `json:"head"`
+	Base  string `json:"base"`
+}
+
+func (c *Client) GetRepo(ctx context.Context, owner, repo string, auth AuthHeaders) (RepoInfo, error) {
+	var v RepoInfo
+	err := c.getJSON(ctx, repoPath(owner, repo), auth, &v)
+	return v, err
+}
+func (c *Client) FindOpenPullRequest(ctx context.Context, owner, repo, headBranch string, auth AuthHeaders) (*PullRequest, error) {
+	var list []PullRequest
+	if err := c.getJSON(ctx, repoPath(owner, repo)+"/pulls?state=open&limit=50", auth, &list); err != nil {
+		return nil, err
+	}
+	for i, p := range list {
+		if p.Head.Ref == headBranch {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+func (c *Client) CreatePullRequest(ctx context.Context, owner, repo string, opt CreatePullRequestOption, auth AuthHeaders) (PullRequest, error) {
+	var p PullRequest
+	b, err := json.Marshal(opt)
+	if err == nil {
+		err = c.doJSON(ctx, http.MethodPost, repoPath(owner, repo)+"/pulls", auth, bytes.NewReader(b), &p)
+	}
+	return p, err
+}
+func (c *Client) CreateIssueComment(ctx context.Context, owner, repo string, index int64, body string, auth AuthHeaders) error {
+	b, err := json.Marshal(map[string]string{"body": body})
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", repoPath(owner, repo), index), auth, bytes.NewReader(b), nil)
+}

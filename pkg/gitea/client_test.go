@@ -79,3 +79,41 @@ func TestRemoveIssueLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerAPI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.RequestURI() {
+		case "GET /api/v1/repos/a/b":
+			w.Write([]byte(`{"default_branch":"main","clone_url":"url"}`))
+		case "GET /api/v1/repos/a/b/pulls?state=open&limit=50":
+			w.Write([]byte(`[{"number":9,"head":{"ref":"topic"}}]`))
+		case "POST /api/v1/repos/a/b/pulls", "POST /api/v1/repos/a/b/issues/8/comments":
+			var m map[string]string
+			if json.NewDecoder(r.Body).Decode(&m) != nil || m["body"] != "message" {
+				t.Error("bad body")
+			}
+			w.Write([]byte(`{"html_url":"link"}`))
+		default:
+			t.Error(r.URL)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, srv.URL, "")
+	a := AuthHeaders{}
+	ctx := t.Context()
+	if v, e := c.GetRepo(ctx, "a", "b", a); e != nil || v.DefaultBranch != "main" || v.CloneURL != "url" {
+		t.Fatal(v, e)
+	}
+	if p, e := c.FindOpenPullRequest(ctx, "a", "b", "topic", a); e != nil || p == nil || p.Number != 9 {
+		t.Fatal(p, e)
+	}
+	if p, e := c.FindOpenPullRequest(ctx, "a", "b", "other", a); e != nil || p != nil {
+		t.Fatal(p, e)
+	}
+	if p, e := c.CreatePullRequest(ctx, "a", "b", CreatePullRequestOption{Body: "message"}, a); e != nil || p.HTMLURL != "link" {
+		t.Fatal(p, e)
+	}
+	if e := c.CreateIssueComment(ctx, "a", "b", 8, "message", a); e != nil {
+		t.Fatal(e)
+	}
+}
