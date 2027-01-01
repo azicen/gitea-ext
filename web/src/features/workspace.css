@@ -96,3 +96,9 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .role-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); cursor:pointer; font-size:13px; margin:0; user-select:none }
 .ws .role-pill:has(input:checked) { border-color:var(--accent); background:var(--doing-bg); color:var(--accent); font-weight:500 }
 .ws .role-pill input { width:auto; margin:0; accent-color:var(--accent) }
+.ws .slot-overview { display:grid }
+.ws .slot-overview-row { display:grid; grid-template-columns:minmax(150px,1.1fr) minmax(90px,.7fr) minmax(200px,1.4fr) minmax(210px,1.6fr) 74px; gap:12px; align-items:center; padding:9px 0; border-top:1px solid var(--border) }
+.ws .slot-overview-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .slot-overview-roles { display:flex; flex-wrap:wrap; gap:4px }
+.ws .slot-overview-status { text-align:right }
+@media(max-width:960px) { .ws .slot-overview-row { grid-template-columns:1fr auto } }
