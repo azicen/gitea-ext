@@ -1,19 +1,15 @@
 package runner
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 type CodexAdapter struct{ ExtraArgs []string }
 type ClaudeAdapter struct{ ExtraArgs []string }
-type OpenCodeAdapter struct{ ExtraArgs []string }
 type CommandAdapter struct{ Command, ExtraArgs []string }
 
 func (a CodexAdapter) BuildCommand(r TaskRequest) (CommandSpec, error) {
@@ -39,20 +35,6 @@ func (a ClaudeAdapter) BuildCommand(r TaskRequest) (CommandSpec, error) {
 		args = append(args, "--model", r.Model)
 	}
 	return CommandSpec{"claude", append(args, a.ExtraArgs...), r.Prompt}, nil
-}
-func (a OpenCodeAdapter) BuildCommand(r TaskRequest) (CommandSpec, error) {
-	agent := "build"
-	if IsReadOnlyRole(r.Role) {
-		agent = "plan"
-	}
-	args := []string{"run", "--agent", agent}
-	if r.Model != "" {
-		args = append(args, "--model", r.Model)
-	}
-	if r.Effort != "" {
-		args = append(args, "--variant", r.Effort)
-	}
-	return CommandSpec{"opencode", append(args, a.ExtraArgs...), r.Prompt}, nil
 }
 func (a CommandAdapter) BuildCommand(r TaskRequest) (CommandSpec, error) {
 	if len(a.Command) == 0 {
@@ -87,9 +69,6 @@ func (CodexAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 func (ClaudeAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 	return classify(code, out, stderr)
 }
-func (OpenCodeAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
-	return classify(code, out, stderr)
-}
 func (CommandAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 	return classify(code, out, stderr)
 }
@@ -113,22 +92,6 @@ func discoverCapabilities(agent AgentConfig, tokenEnvs []string) (models, effort
 				}
 			}
 		}
-	}
-	if agent.Adapter == "opencode" {
-		if path, err := exec.LookPath("opencode"); err == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			out, err := exec.CommandContext(ctx, path, "models").Output()
-			cancel()
-			if err == nil {
-				for _, line := range strings.Split(string(out), "\n") {
-					line = strings.TrimSpace(line)
-					if strings.Contains(line, "/") && !strings.ContainsAny(line, " \t") {
-						models = append(models, line)
-					}
-				}
-			}
-		}
-		efforts = append(efforts, "low", "medium", "high", "max")
 	}
 	if agent.Adapter == "codex" || agent.Adapter == "claude" {
 		efforts = append(efforts, "low", "medium", "high", "xhigh")

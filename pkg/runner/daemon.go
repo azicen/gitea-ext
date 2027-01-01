@@ -117,8 +117,6 @@ func (a AgentConfig) adapter() Adapter {
 		return CodexAdapter{a.ExtraArgs}
 	case "claude":
 		return ClaudeAdapter{a.ExtraArgs}
-	case "opencode":
-		return OpenCodeAdapter{a.ExtraArgs}
 	default:
 		return CommandAdapter{a.Command, a.ExtraArgs}
 	}

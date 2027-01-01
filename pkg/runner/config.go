@@ -105,7 +105,7 @@ func (c *Config) defaults() error {
 		}
 		seen[a.Name] = true
 		switch a.Adapter {
-		case "codex", "claude", "opencode":
+		case "codex", "claude":
 		case "command", "acp":
 			if len(a.Command) == 0 || strings.TrimSpace(a.Command[0]) == "" {
 				return errors.New("missing command")
