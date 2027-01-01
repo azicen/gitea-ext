@@ -169,6 +169,14 @@ func (h *Controller) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload struct {
+		Action string `json:"action"`
+		Issue  *struct {
+			Number int64  `json:"number"`
+			State  string `json:"state"`
+			Labels []struct {
+				Name string `json:"name"`
+			} `json:"labels"`
+		} `json:"issue"`
 		Repository struct {
 			FullName string `json:"full_name"`
 			Name     string `json:"name"`
@@ -199,7 +207,16 @@ func (h *Controller) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 	if h.guard != nil {
 		h.guard.InvalidateRepo(owner, repo)
-		h.guard.TriggerReconcileAsync(owner, repo)
+		issue := payload.Issue
+		if (payload.Action == "label_updated" || payload.Action == "labeled") && issue != nil && issue.Number > 0 {
+			names := make([]string, len(issue.Labels))
+			for i, label := range issue.Labels {
+				names[i] = label.Name
+			}
+			h.guard.SyncIssueStateFromLabelsAsync(owner, repo, issue.Number, issue.State, names)
+		} else {
+			h.guard.TriggerReconcileAsync(owner, repo, true)
+		}
 	}
 	removed := h.dagSvc.InvalidateRepo(owner, repo)
 	server.WriteJSON(w, http.StatusOK, map[string]any{

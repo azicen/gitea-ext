@@ -20,7 +20,7 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
         bump(v=>v+1);
       }else{
         const result=await reconcileRepoLabels(owner,repo);
-        setMessage(result.skipped?"已跳过修复":"新增 "+result.created+" 个标签，更新 "+result.updated+" 个标签");
+        setMessage(result.skipped?"已跳过修复":"新增 "+result.created+" 个标签，更新 "+result.updated+" 个标签，同步工单 "+(result.synced ?? 0)+" 条");
       }
     }catch(e){
       if(e instanceof ApiError && e.status===403)setMessage("需要 Gitea 站点管理员权限才能修改仓库设置");

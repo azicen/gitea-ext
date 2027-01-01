@@ -155,7 +155,7 @@ func cacheKey(owner, repo string, projectID int64, scope string) string {
 // Caching is only used when the server holds a static GITEA_TOKEN, to avoid leaking private data across browser users.
 func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID int64, scope string, refresh bool, auth gitea.AuthHeaders) (*Graph, error) {
 	if s.guard != nil && s.client.HasStaticToken() {
-		s.guard.TriggerReconcileAsync(owner, repo)
+		s.guard.TriggerReconcileAsync(owner, repo, false)
 	}
 	useCache := s.ttl > 0 && s.client.HasStaticToken()
 	scope = normalizeScope(scope, projectID)
@@ -328,7 +328,7 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 			blocks = []int64{}
 		}
 
-		status := computeStatus(it, labels, col, deps, issueByNum)
+		status := ComputeStatus(it, labels, col, deps, issueByNum)
 		id := primary[it.Number].ID
 		if _, ok := colMap[it.Number]; ok {
 			id = projectID
@@ -440,7 +440,7 @@ func BuildGraphWithProjects(owner, repo string, projectID int64, scope, publicUR
 	}
 }
 
-func computeStatus(it gitea.Issue, labels []string, col string, deps []int64, issueByNum map[int64]gitea.Issue) NodeStatus {
+func ComputeStatus(it gitea.Issue, labels []string, col string, deps []int64, issueByNum map[int64]gitea.Issue) NodeStatus {
 	if strings.EqualFold(strings.TrimSpace(it.State), "closed") {
 		return StatusDone
 	}
@@ -532,12 +532,16 @@ func (s *Service) AddDependency(ctx context.Context, owner, repo string, issueIn
 		return err
 	}
 	s.InvalidateRepo(owner, repo)
+	if s.guard != nil {
+		s.guard.TriggerReconcileAsync(owner, repo, true)
+	}
 	return nil
 }
 
 type RepoGuard interface {
 	InvalidateRepo(owner, repo string)
-	TriggerReconcileAsync(owner, repo string)
+	SyncIssueStateFromLabelsAsync(owner, repo string, issueNumber int64, currentState string, labelNames []string)
+	TriggerReconcileAsync(owner, repo string, force bool)
 }
 
 type GraphRepository interface {

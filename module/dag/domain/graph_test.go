@@ -199,7 +199,7 @@ func TestManagedStatus(t *testing.T) {
 		{[]string{"status/doing", "STATUS/BLOCKED", "doing"}, "进行中", StatusBlocked},
 		{[]string{"status:doing"}, "", StatusDoing},
 	} {
-		if got := computeStatus(it, tc.labels, tc.col, nil, nil); got != tc.want {
+		if got := ComputeStatus(it, tc.labels, tc.col, nil, nil); got != tc.want {
 			t.Error(got)
 		}
 	}

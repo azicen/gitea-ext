@@ -8,6 +8,37 @@ import (
 	"testing"
 )
 
+func TestEditIssueState(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		if r.Method != http.MethodPatch || r.URL.Path != "/api/v1/repos/a/b/issues/7" ||
+			json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 || body["state"] != "closed" {
+			t.Error(r.Method, r.URL, body)
+		}
+		json.NewEncoder(w).Encode(Issue{ID: 42, Number: 7, State: "closed"})
+	}))
+	defer srv.Close()
+	got, err := NewClient(srv.URL, srv.URL, "token").EditIssueState(t.Context(), "a", "b", 7, "closed", AuthHeaders{})
+	if err != nil || got.ID != 42 || got.Number != 7 || got.State != "closed" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestAddIssueLabels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string][]int64
+		if r.Method != "POST" || r.URL.Path != "/api/v1/repos/a/b/issues/7/labels" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 || len(body["labels"]) != 2 || body["labels"][0] != 3 || body["labels"][1] != 5 {
+			t.Error(r.Method, r.URL, body)
+		}
+		json.NewEncoder(w).Encode([]Label{{ID: 3}, {ID: 5}})
+	}))
+	defer srv.Close()
+	got, err := NewClient(srv.URL, srv.URL, "token").AddIssueLabels(t.Context(), "a", "b", 7, []int64{3, 5}, AuthHeaders{})
+	if err != nil || len(got) != 2 || got[1].ID != 5 {
+		t.Fatal(got, err)
+	}
+}
+
 func TestAccessiblePagination(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/repos/search" || r.URL.Query().Get("limit") != "50" {

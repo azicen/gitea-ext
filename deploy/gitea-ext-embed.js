@@ -331,8 +331,8 @@
     const link = document.createElement("a");
     link.id = scope === "repo" ? BTN_ID : BTN_ID + "-project";
     link.className = scope === "repo" ? "item" : "ui primary compact button";
-    link.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-weight:600";
-    if (scope === "repo") link.style.color = "var(--color-primary)";
+    link.style.cssText = "display:inline-flex;align-items:center;gap:6px" +
+      (scope === "project" ? ";font-weight:600" : "");
     const url = new URL(window.location.href);
     if (!match || match[5]) {
       url.pathname = base + "/issues";
@@ -386,8 +386,11 @@
   }
 
   const SCOPE_LABELS = new Map([
+    ["done", "已完成"],
     ["doing", "进行中"],
+    ["ready", "可执行"],
     ["blocked", "阻塞"],
+    ["todo", "待办"],
   ]);
 
   function translateScopedLabels(root) {
@@ -492,7 +495,7 @@
         if (!response.ok) throw new Error();
         const result = await response.json();
         if (repair) {
-          message.textContent = `标签修复完成，新建 ${result.created} 个，更新 ${result.updated} 个`;
+          message.textContent = `标签修复完成，新建 ${result.created} 个，更新 ${result.updated} 个，同步工单 ${result.synced ?? 0} 条`;
         } else {
           message.textContent = result.reconcile_error ? "保存成功，标签修复失败" : "保存成功";
           await syncRepo();

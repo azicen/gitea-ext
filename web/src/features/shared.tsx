@@ -62,8 +62,11 @@ export function numbers(value:string) {
 }
 
 const labelNames = new Map([
+  ["status/done", "状态 / 已完成"],
   ["status/doing", "状态 / 进行中"],
+  ["status/ready", "状态 / 可执行"],
   ["status/blocked", "状态 / 阻塞"],
+  ["status/todo", "状态 / 待办"],
   ["status:doing", "状态 / 进行中"],
   ["status:blocked", "状态 / 阻塞"],
 ]);

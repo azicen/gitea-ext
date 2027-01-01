@@ -482,6 +482,28 @@ func (c *Client) ListLabels(ctx context.Context, owner, repo string, auth AuthHe
 	}
 }
 
+func (c *Client) EditIssueState(ctx context.Context, owner, repo string, index int64, state string, auth AuthHeaders) (Issue, error) {
+	payload, err := json.Marshal(map[string]string{"state": state})
+	if err != nil {
+		return Issue{}, err
+	}
+	var issue Issue
+	path := fmt.Sprintf("%s/issues/%d", repoPath(owner, repo), index)
+	err = c.doJSON(ctx, http.MethodPatch, path, auth, bytes.NewReader(payload), &issue)
+	return issue, err
+}
+
+func (c *Client) AddIssueLabels(ctx context.Context, owner, repo string, index int64, labelIDs []int64, auth AuthHeaders) ([]Label, error) {
+	payload, err := json.Marshal(map[string][]int64{"labels": labelIDs})
+	if err != nil {
+		return nil, err
+	}
+	var labels []Label
+	path := fmt.Sprintf("%s/issues/%d/labels", repoPath(owner, repo), index)
+	err = c.doJSON(ctx, http.MethodPost, path, auth, bytes.NewReader(payload), &labels)
+	return labels, err
+}
+
 func (c *Client) CreateLabel(ctx context.Context, owner, repo string, opt CreateLabelOption, auth AuthHeaders) (Label, error) {
 	return c.writeLabel(ctx, http.MethodPost, repoPath(owner, repo)+"/labels", opt, auth)
 }

@@ -19,10 +19,10 @@ func (r *Reconciler) Run(ctx context.Context) {
 	initial := true
 	for attempt := 0; ctx.Err() == nil; attempt++ {
 		run, cancel := context.WithTimeout(ctx, 30*time.Second)
-		created, updated, e := r.Service.ReconcileAllManagedRepos(run)
+		created, updated, synced, e := r.Service.ReconcileAllManagedRepos(run)
 		cancel()
-		if created+updated > 0 || e != nil {
-			log.Printf("label reconciliation created=%d updated=%d error=%v", created, updated, e)
+		if created+updated+synced > 0 || e != nil {
+			log.Printf("label reconciliation created=%d updated=%d synced=%d error=%v", created, updated, synced, e)
 		}
 		delay := r.Interval
 		if initial && e != nil && attempt < 3 {

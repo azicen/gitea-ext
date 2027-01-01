@@ -62,6 +62,7 @@ func main() {
 		log.Fatal(err)
 	}
 	dagMod := dag.NewModule(giteaClient, repoMod.Service, cfg, authenticator)
+	repoMod.Service.SetOnSynced(func(owner, repo string) { dagMod.Service.InvalidateRepo(owner, repo) })
 	handler := server.NewHandler(cfg, staticFS)
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)

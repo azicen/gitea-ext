@@ -14,7 +14,7 @@ export type Repo = {
   enabled: boolean;
   config: Settings;
 };
-type Result = { enabled: boolean; skipped: boolean; created: number; updated: number };
+type Result = { enabled: boolean; skipped: boolean; created: number; updated: number; synced: number };
 
 export const base = apiBase();
 const path = (owner: string, repo: string) => "/" + [owner, repo].map(encodeURIComponent).join("/");

@@ -35,12 +35,16 @@ type ReconcileResult struct {
 	Enabled bool `json:"enabled"`
 	Skipped bool `json:"skipped"`
 	Created int  `json:"created"`
+	Synced  int  `json:"synced"`
 	Updated int  `json:"updated"`
 }
 
 func DefaultManagedLabels() []gitea.CreateLabelOption {
 	return []gitea.CreateLabelOption{
+		{Name: "status/done", Color: "#1a7f37", Description: "任务已完成（由 gitea-ext 自动维护）", Exclusive: true},
 		{Name: "status/doing", Color: "#0969da", Description: "任务进行中（由 gitea-ext 自动维护）", Exclusive: true},
+		{Name: "status/ready", Color: "#0d9488", Description: "前置已完成，可立即执行（由 gitea-ext 自动维护）", Exclusive: true},
 		{Name: "status/blocked", Color: "#cf222e", Description: "任务已阻塞（由 gitea-ext 自动维护）", Exclusive: true},
+		{Name: "status/todo", Color: "#6e7781", Description: "等待前置任务完成（由 gitea-ext 自动维护）", Exclusive: true},
 	}
 }

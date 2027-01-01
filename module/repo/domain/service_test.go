@@ -3,18 +3,34 @@ package domain_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	. "gitea-ext/module/repo/domain"
 	"gitea-ext/module/repo/infras"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/gorm"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestManagedRepos(t *testing.T) {
 	want := DefaultManagedLabels()
+	if len(want) != 5 {
+		t.Fatal(want)
+	}
 	var labels []gitea.Label
+	issues := []gitea.Issue{
+		{Number: 1, State: "closed"},
+		{Number: 2, State: "open"},
+		{Number: 3, State: "open"},
+		{Number: 4, State: "open", Labels: []gitea.Label{{Name: "STATUS/Doing"}}},
+		{Number: 5, State: "open", Labels: []gitea.Label{{Name: "status/blocked"}}},
+		{Number: 6, State: "open", Labels: []gitea.Label{{Name: "status/done"}}},
+	}
+	writes := 0
 	reads := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		out := json.NewEncoder(w)
@@ -27,11 +43,13 @@ func TestManagedRepos(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&opt); err != nil {
 				t.Error(err)
 			}
-			i := 0
-			if opt.Name == "status/blocked" {
-				i = 1
+			i := slices.Index(want, opt)
+			if i < 0 {
+				t.Error(opt)
+				w.WriteHeader(400)
+				return
 			}
-			if opt != want[i] || !opt.Exclusive {
+			if !opt.Exclusive {
 				t.Error(opt)
 			}
 			if r.Method == "POST" {
@@ -41,7 +59,31 @@ func TestManagedRepos(t *testing.T) {
 			}
 			labels[i] = gitea.Label{ID: int64(i + 1), Name: opt.Name, Color: opt.Color, Description: opt.Description, Exclusive: opt.Exclusive}
 			out.Encode(labels[i])
+		case "GET /api/v1/repos/alice/demo/issues":
+			out.Encode(issues)
+		case "GET /api/v1/repos/alice/demo/projects":
+			out.Encode([]gitea.Project{})
+		case "GET /api/v1/repos/alice/demo/issues/3/dependencies":
+			out.Encode([]gitea.Issue{{Number: 2}})
 		default:
+			if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/dependencies") {
+				out.Encode([]gitea.Issue{})
+				return
+			}
+			var num int
+			if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/labels") {
+				var body struct{ Labels []int64 }
+				_, err := fmt.Sscanf(r.URL.Path, "/api/v1/repos/alice/demo/issues/%d/labels", &num)
+				if err != nil || num < 1 || num > len(issues) || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Labels) != 1 || body.Labels[0] < 1 || body.Labels[0] > 5 {
+					t.Error(r.URL, body)
+					w.WriteHeader(400)
+					return
+				}
+				writes++
+				issues[num-1].Labels = []gitea.Label{labels[body.Labels[0]-1]}
+				out.Encode(issues[num-1].Labels)
+				return
+			}
 			t.Error(r.URL)
 			w.WriteHeader(404)
 		}
@@ -53,11 +95,21 @@ func TestManagedRepos(t *testing.T) {
 	}
 	s := NewService(db, gitea.NewClient(srv.URL, srv.URL, "token"))
 	ctx := context.Background()
-	created, updated, err := s.ReconcileAllManagedRepos(ctx)
+	callbacks := 0
+	s.SetOnSynced(func(owner, repo string) { callbacks++ })
+	created, updated, synced, err := s.ReconcileAllManagedRepos(ctx)
 	if err != nil || updated != 0 {
 		t.Fatal(updated, err)
 	}
-	if created != 2 || len(labels) != 2 {
+	if synced != 4 || writes != 4 || callbacks != 1 {
+		t.Fatal(synced, writes, callbacks)
+	}
+	for i, name := range []string{"status/done", "status/ready", "status/todo", "STATUS/Doing", "status/blocked", "status/ready"} {
+		if len(issues[i].Labels) != 1 || issues[i].Labels[0].Name != name {
+			t.Fatal(issues[i])
+		}
+	}
+	if created != 5 || len(labels) != 5 {
 		t.Fatal(created, labels)
 	}
 	run := func(force bool) ReconcileResult {
@@ -71,6 +123,10 @@ func TestManagedRepos(t *testing.T) {
 	if !run(false).Skipped || reads != 1 {
 		t.Fatal("cooldown lost")
 	}
+	writes = 0
+	if res := run(true); res.Synced != 0 || writes != 0 || callbacks != 1 {
+		t.Fatal(res, writes, callbacks)
+	}
 	labels[0].Exclusive = false
 	labels[1].IsArchived = true
 	if run(true).Updated != 2 {
@@ -81,7 +137,7 @@ func TestManagedRepos(t *testing.T) {
 	if run(true).Updated != 2 {
 		t.Fatal("metadata")
 	}
-	labels[0].Color = "0969DA"
+	labels[0].Color = "1A7F37"
 	if run(true).Updated != 0 {
 		t.Fatal("color normalization")
 	}
@@ -98,8 +154,49 @@ func database(t *testing.T) ConfigRepository {
 
 type fake struct {
 	GiteaGateway
+	edits []string
 	reads int
 	refs  []gitea.RepoRef
+}
+
+func (f *fake) EditIssueState(_ context.Context, owner, repo string, index int64, state string, _ gitea.AuthHeaders) (gitea.Issue, error) {
+	f.edits = append(f.edits, fmt.Sprintf("%s/%s#%d %s", owner, repo, index, state))
+	return gitea.Issue{Number: index, State: state}, nil
+}
+
+type guardConfig struct {
+	ConfigRepository
+	enabled bool
+}
+
+func (c guardConfig) Get(context.Context, string, string) (*RepoConfig, bool, error) {
+	return &RepoConfig{Enabled: true, EnableLabelGuard: c.enabled}, true, nil
+}
+
+func TestSyncIssueStateFromLabelsAsync(t *testing.T) {
+	for _, tc := range []struct {
+		state, label string
+		guard        bool
+		want         []string
+	}{
+		{"open", "status/done", true, []string{"alice/demo#7 closed"}},
+		{"closed", "status/doing", true, []string{"alice/demo#7 open"}},
+		{"closed", "status/done", true, nil},
+		{"open", "status/doing", true, nil},
+		{"open", "status/done", false, nil},
+	} {
+		t.Run(fmt.Sprintf("%s/%s/guard=%t", tc.state, tc.label, tc.guard), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := &fake{}
+				s := NewService(guardConfig{enabled: tc.guard}, g)
+				s.SyncIssueStateFromLabelsAsync("alice", "demo", 7, tc.state, []string{tc.label})
+				synctest.Wait()
+				if !slices.Equal(g.edits, tc.want) {
+					t.Fatalf("edits = %v, want %v", g.edits, tc.want)
+				}
+			})
+		})
+	}
 }
 
 func (*fake) HasStaticToken() bool { return true }
@@ -109,6 +206,10 @@ func (f *fake) ListAccessibleRepos(context.Context, gitea.AuthHeaders) ([]gitea.
 
 func (f *fake) ListLabels(context.Context, string, string, gitea.AuthHeaders) ([]gitea.Label, error) {
 	f.reads++
+	return nil, nil
+}
+
+func (*fake) ListIssues(context.Context, string, string, gitea.AuthHeaders) ([]gitea.Issue, error) {
 	return nil, nil
 }
 
@@ -152,13 +253,13 @@ func TestDatabaseSwitches(t *testing.T) {
 	list(false)
 	cfg.Enabled = true
 	save()
-	if _, _, e := s.ReconcileAllManagedRepos(ctx); e != nil || g.reads != 0 {
+	if _, _, _, e := s.ReconcileAllManagedRepos(ctx); e != nil || g.reads != 0 {
 		t.Fatal(g.reads, e)
 	}
 	cfg.EnableLabelGuard = true
 	save()
-	created, _, e := s.ReconcileAllManagedRepos(ctx)
-	if e != nil || created != 2 || g.reads != 2 {
+	created, _, _, e := s.ReconcileAllManagedRepos(ctx)
+	if e != nil || created != 5 || g.reads != 2 {
 		t.Fatal(created, g.reads, e)
 	}
 }
