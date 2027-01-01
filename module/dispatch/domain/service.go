@@ -13,7 +13,7 @@ type Service struct{ repo Repository }
 func NewService(repo Repository) *Service { return &Service{repo} }
 func normalize(v string) string           { return strings.ToLower(strings.TrimSpace(v)) }
 func validStatus(v string) bool {
-	return v == StatusRunning || v == StatusSucceeded || v == StatusFailed || v == StatusBlocked
+	return v == StatusQueued || v == StatusRunning || v == StatusSucceeded || v == StatusFailed || v == StatusBlocked
 }
 func (in *CreateInput) Validate() error {
 	in.Owner, in.Repo = normalize(in.Owner), normalize(in.Repo)
@@ -38,12 +38,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, err
 	}
 	slices.Sort(issues)
 	now := time.Now().UTC()
-	item := &DispatchRun{Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
+	if in.Role == "" {
+		in.Role = "executor"
+	}
+	item := &DispatchRun{Effort: in.Effort, RunnerID: in.RunnerID, Branch: in.Branch, PRNumber: in.PRNumber, PRURL: in.PRURL, Stage: in.Stage, Role: in.Role, Owner: in.Owner, Repo: in.Repo, Title: in.Title, RunKey: in.RunKey, AgentName: in.AgentName, ModelName: in.ModelName, Status: in.Status, PromptMD: in.PromptMD, OutputMD: in.OutputMD, DurationMs: in.DurationMs, StartedAt: in.StartedAt, FinishedAt: in.FinishedAt, IssueNumbers: slices.Compact(issues), CreatedAt: now}
 	item.UpdatedAt = now
 	if item.StartedAt.IsZero() {
 		item.StartedAt = now
 	}
-	if item.Status != StatusRunning && item.FinishedAt == nil {
+	if item.Status != StatusQueued && item.Status != StatusRunning && item.FinishedAt == nil {
 		item.FinishedAt = &now
 	}
 	if err := s.repo.Create(ctx, item); err != nil {

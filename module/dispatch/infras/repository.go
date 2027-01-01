@@ -83,6 +83,28 @@ func (r *Repository) Get(ctx context.Context, id int64) (*domain.DispatchRun, er
 }
 func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput, now time.Time) error {
 	values := map[string]any{}
+	if in.Effort != nil {
+		values["effort"] = *in.Effort
+	}
+	if in.RunnerID != nil {
+		values["runner_id"] = *in.RunnerID
+	}
+	if in.Branch != nil {
+		values["branch"] = *in.Branch
+	}
+	if in.PRNumber != nil {
+		values["pr_number"] = *in.PRNumber
+	}
+	if in.PRURL != nil {
+		values["pr_url"] = *in.PRURL
+	}
+	if in.Stage != nil {
+		values["stage"] = *in.Stage
+	}
+	if in.ModelName != nil {
+		values["model_name"] = *in.ModelName
+	}
+
 	if in.OutputMD != nil {
 		values["output_md"] = *in.OutputMD
 	}
@@ -91,7 +113,10 @@ func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput
 	}
 	if in.Status != nil {
 		values["status"] = *in.Status
-		if *in.Status != domain.StatusRunning {
+		if *in.Status == domain.StatusQueued {
+			values["finished_at"] = nil
+			values["lease_expires_at"] = nil
+		} else if *in.Status != domain.StatusRunning {
 			values["finished_at"] = gorm.Expr("COALESCE(finished_at, ?)", now)
 		}
 	}

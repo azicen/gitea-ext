@@ -16,6 +16,7 @@ import (
 	"gitea-ext/module/dispatch"
 	"gitea-ext/module/repo"
 	"gitea-ext/module/ruling"
+	rulingdomain "gitea-ext/module/ruling/domain"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/gorm"
@@ -57,6 +58,7 @@ func main() {
 	giteaClient := gitea.NewClient(cfg.GiteaBaseURL, cfg.GiteaPublicURL, cfg.GiteaToken).
 		WithCLIPath(cfg.GiteaCLIPath)
 	authenticator := server.NewAuthenticator(giteaClient, cfg.DisableAuth)
+	authenticator.SetRunnerToken(cfg.RunnerToken)
 	repoMod, err := repo.NewModule(db, giteaClient, cfg, authenticator)
 	if err != nil {
 		log.Fatal(err)
@@ -67,6 +69,31 @@ func main() {
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)
 	rulingMod := ruling.NewModule(db, authenticator)
+	if giteaClient.HasStaticToken() {
+		rulingMod.Service.SetOnDecided(func(_ context.Context, r rulingdomain.Ruling) {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				defer cancel()
+				labels, err := giteaClient.ListLabels(ctx, r.Owner, r.Repo, gitea.AuthHeaders{})
+				if err != nil {
+					log.Printf("list labels for ruling %d: %v", r.ID, err)
+					return
+				}
+				for _, label := range labels {
+					if label.Name != "status/blocked" {
+						continue
+					}
+					for _, n := range r.IssueNumbers {
+						if err := giteaClient.RemoveIssueLabel(ctx, r.Owner, r.Repo, n, label.ID, gitea.AuthHeaders{}); err != nil {
+							log.Printf("unlock ruling %d issue %d: %v", r.ID, n, err)
+						}
+					}
+					break
+				}
+				repoMod.Service.TriggerReconcileAsync(r.Owner, r.Repo, true)
+			}()
+		})
+	}
 	dispatchMod := dispatch.NewModule(db, authenticator)
 	rulingMod.Controller.Register(handler)
 	dispatchMod.Controller.Register(handler)

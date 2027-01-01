@@ -2,7 +2,7 @@ import {useState} from "react";
 import {listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchStatus} from "../../api/dispatch";
 import {Action,Fields,Run,numbers,useLoad,type PageProps} from "../shared";
 
-const options=["running","succeeded","failed","blocked"].map(s=><option key={s}>{s}</option>);
+const options=["running","queued","succeeded","failed","blocked"].map(s=><option key={s}>{s}</option>);
 export function DispatchesPage(p:PageProps) {
   const {owner,repo}=p;
   const [issue,setIssue]=useState(p.issue);

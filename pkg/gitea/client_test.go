@@ -63,3 +63,19 @@ func TestAccessiblePagination(t *testing.T) {
 		t.Fatal(rows, e)
 	}
 }
+
+func TestRemoveIssueLabel(t *testing.T) {
+	for _, code := range []int{204, 404, 403} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "DELETE" || r.URL.Path != "/api/v1/repos/a/b/issues/7/labels/9" {
+				t.Error(r.Method, r.URL)
+			}
+			w.WriteHeader(code)
+		}))
+		err := NewClient(srv.URL, srv.URL, "token").RemoveIssueLabel(t.Context(), "a", "b", 7, 9, AuthHeaders{})
+		srv.Close()
+		if (code == 403) != (err != nil) {
+			t.Fatal(code, err)
+		}
+	}
+}

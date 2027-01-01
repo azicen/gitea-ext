@@ -1,8 +1,42 @@
 import {apiRequest} from "../../api/client";
 import {listRulings} from "../../api/ruling";
-import {listDispatches} from "../../api/dispatch";
+import {useState} from "react";
+import {listDispatches,fetchSlots,saveSlot} from "../../api/dispatch";
 import type {DagGraph} from "../dag/types";
 import {Run,useLoad,type PageProps} from "../shared";
+
+function SlotPanel() {
+  const [revision,refresh]=useState(0);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState("");
+  const slots=useLoad(revision,fetchSlots);
+  async function toggle(name:string,enabled:boolean) {
+    setSaving(true);
+    setError("");
+    try {
+      await saveSlot(name,{enabled});
+      refresh(n=>n+1);
+    } catch(e) {
+      setError("保存失败，请确认管理员权限。"+String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <section>
+    <h3>Agent 槽位</h3>
+    {slots.notice}
+    {error && <p role="alert">{error}</p>}
+    {slots.data?.length===0 && "暂无已注册槽位，启动 gitea-ext-runner 后将自动注册"}
+    {slots.data?.map(slot=><div className="line" key={slot.name}>
+      <strong>{slot.name}</strong>
+      {slot.roles.map(role=><code key={role}>{role}</code>)}
+      <span>在线 Runner {slot.online_runners} · 空闲 {slot.free} · 占用 {slot.occupied}/{slot.max_concurrency}</span>
+      <span>默认模型 {slot.default_model||"—"} · 强度 {slot.default_effort||"—"}</span>
+      <label><input type="checkbox" role="switch" checked={slot.enabled} disabled={saving}
+        aria-label={"启用 "+slot.name} onChange={e=>toggle(slot.name,e.target.checked)}/>启用</label>
+    </div>)}
+  </section>;
+}
 
 const columns={doing:"进行中",ready:"可执行",blocked:"阻塞"};
 export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearchParams}) {
@@ -45,6 +79,7 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
         })}
       </section>
     </div>
+    <SlotPanel/>
     <h3>任务快览</h3>
     <div className="columns">{(Object.keys(columns) as (keyof typeof columns)[]).map(key=>{
       const tasks=nodes.filter(n=>n.status===key);

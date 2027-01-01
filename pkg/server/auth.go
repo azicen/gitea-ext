@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strings"
@@ -22,6 +23,7 @@ type authEntry struct {
 	expires time.Time
 }
 type Authenticator struct {
+	runnerToken string
 	gw          AuthGateway
 	disableAuth bool
 	mu          sync.Mutex
@@ -109,4 +111,18 @@ func (a *Authenticator) RequireRepoWrite(r *http.Request, owner, repo string) (i
 		return status, err
 	}
 	return a.RequireRepoRead(r, owner, repo)
+}
+
+func (a *Authenticator) SetRunnerToken(token string) { a.runnerToken = token }
+func (a *Authenticator) IsRunner(r *http.Request) bool {
+	return a.runnerToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+a.runnerToken)) == 1
+}
+func (a *Authenticator) RequireRunner(r *http.Request) (int, error) {
+	if a.IsRunner(r) {
+		return 0, nil
+	}
+	return a.RequireAdmin(r)
+}
+func (a *Authenticator) RequireLogin(r *http.Request) (int, error) {
+	return a.requireIdentity(r, false)
 }

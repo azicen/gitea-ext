@@ -10,6 +10,7 @@ import (
 
 // Config holds runtime configuration parsed from environment variables.
 type Config struct {
+	RunnerToken       string
 	DisableAuth       bool
 	SQLitePath        string
 	ReconcileInterval time.Duration
@@ -33,6 +34,7 @@ func Load() (Config, error) {
 		ListenAddr:    envOr("LISTEN_ADDR", ":8080"),
 		BasePath:      normalizeBasePath(envOr("BASE_PATH", "/_ext/dag")),
 		GiteaBaseURL:  strings.TrimRight(envOr("GITEA_BASE_URL", "http://gitea:3000"), "/"),
+		RunnerToken:   strings.TrimSpace(os.Getenv("RUNNER_TOKEN")),
 		GiteaToken:    strings.TrimSpace(os.Getenv("GITEA_TOKEN")),
 		GiteaCLIPath:  strings.TrimSpace(os.Getenv("GITEA_CLI_PATH")),
 		WebhookSecret: strings.TrimSpace(os.Getenv("WEBHOOK_SECRET")),

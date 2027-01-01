@@ -521,3 +521,11 @@ func (c *Client) writeLabel(ctx context.Context, method, path string, opt Create
 	err = c.doJSON(ctx, method, path, auth, bytes.NewReader(payload), &label)
 	return label, err
 }
+
+func (c *Client) RemoveIssueLabel(ctx context.Context, owner, repo string, index, labelID int64, auth AuthHeaders) error {
+	err := c.doJSON(ctx, http.MethodDelete, fmt.Sprintf("%s/issues/%d/labels/%d", repoPath(owner, repo), index, labelID), auth, nil, nil)
+	if IsStatus(err, 404) {
+		return nil
+	}
+	return err
+}

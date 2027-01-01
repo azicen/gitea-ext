@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"context"
 	"gitea-ext/module/ruling/domain"
 	"gitea-ext/module/ruling/infras"
 	"gitea-ext/pkg/gorm"
@@ -32,6 +33,13 @@ func TestLifecycle(t *testing.T) {
 	if err != nil || independent.Code != "R1" {
 		t.Fatal(independent, err)
 	}
+	calls := 0
+	s.SetOnDecided(func(_ context.Context, r domain.Ruling) {
+		calls++
+		if r.Status != "resolved" || !slices.Equal(r.IssueNumbers, []int64{2, 4}) {
+			t.Fatal(r)
+		}
+	})
 	d := domain.DecideInput{DecisionMD: "yes"}
 	v, err = s.Decide(ctx, v.ID, d)
 	if err != nil || v.UserDecisionMD != "yes" || v.Category != "adopted" || v.ResolvedAt == nil || v.Status != "resolved" || v.BodyMD != "original" {
@@ -39,6 +47,9 @@ func TestLifecycle(t *testing.T) {
 	}
 	if _, err = s.Decide(ctx, v.ID, d); err != domain.ErrConflict {
 		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatal(calls)
 	}
 	for _, body := range []string{"one", "two"} {
 		if _, err = s.AddAmendment(ctx, v.ID, domain.AmendmentInput{BodyMD: body}); err != nil {

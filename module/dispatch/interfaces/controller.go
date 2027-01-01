@@ -25,6 +25,17 @@ func (c *Controller) Register(h *server.Handler) {
 	mux.HandleFunc("POST "+path, c.create)
 	mux.HandleFunc("GET "+path+"/{id}", c.item)
 	mux.HandleFunc("PATCH "+path+"/{id}", c.item)
+	mux.HandleFunc("POST "+path+"/claim", c.runner(c.claim))
+	mux.HandleFunc("POST "+path+"/{id}/heartbeat", c.runner(c.dispatchHeartbeat))
+	mux.HandleFunc("POST /api/v1/runners/register", c.runner(c.registerRunner))
+	mux.HandleFunc("POST /api/v1/runners/{id}/heartbeat", c.runner(c.runnerHeartbeat))
+	mux.HandleFunc("GET /api/v1/runners", c.runners)
+	mux.HandleFunc("GET /api/v1/slots", c.slots)
+	mux.HandleFunc("PUT /api/v1/slots/{name}", c.saveSlot)
+	for _, base := range []string{"/api/v1/runners", "/api/v1/slots"} {
+		h.Register(base, mux.ServeHTTP)
+		h.RegisterPrefix(base+"/", mux.ServeHTTP)
+	}
 	h.Register(path, mux.ServeHTTP)
 	h.RegisterPrefix(path+"/", mux.ServeHTTP)
 }
@@ -35,6 +46,8 @@ func respond(w http.ResponseWriter, status int, v any, err error) {
 	switch {
 	case err == nil:
 		server.WriteJSON(w, status, v)
+	case errors.Is(err, domain.ErrSlotBusy):
+		fail(w, 409, err)
 	case errors.Is(err, domain.ErrInvalid):
 		fail(w, 400, err)
 	case errors.Is(err, domain.ErrNotFound):
@@ -75,7 +88,7 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, map[string]any{"items": items}, err)
 }
 func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
-	if err := server.CheckSameOrigin(r); err != nil {
+	if err := server.CheckSameOrigin(r); !c.a.IsRunner(r) && err != nil {
 		fail(w, 403, err)
 		return
 	}
@@ -87,7 +100,7 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	if status, err := c.a.RequireRepoWrite(r, in.Owner, in.Repo); err != nil {
+	if status, err := c.requireWrite(r, in.Owner, in.Repo); err != nil {
 		fail(w, status, err)
 		return
 	}
@@ -96,7 +109,7 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 }
 func (c *Controller) item(w http.ResponseWriter, r *http.Request) {
 	read := r.Method == "GET" || r.Method == "HEAD"
-	if err := server.CheckSameOrigin(r); !read && err != nil {
+	if err := server.CheckSameOrigin(r); !read && !c.a.IsRunner(r) && err != nil {
 		fail(w, 403, err)
 		return
 	}
@@ -119,7 +132,7 @@ func (c *Controller) item(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, 200, item)
 		return
 	}
-	if status, err := c.a.RequireRepoWrite(r, item.Owner, item.Repo); err != nil {
+	if status, err := c.requireWrite(r, item.Owner, item.Repo); err != nil {
 		fail(w, status, err)
 		return
 	}
@@ -129,4 +142,119 @@ func (c *Controller) item(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err = c.s.Update(ctx, id, in)
 	respond(w, 200, item, err)
+}
+
+func (c *Controller) requireWrite(r *http.Request, owner, repo string) (int, error) {
+	if c.a.IsRunner(r) {
+		return 0, nil
+	}
+	return c.a.RequireRepoWrite(r, owner, repo)
+}
+func (c *Controller) runner(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if status, err := c.a.RequireRunner(r); err != nil {
+			fail(w, status, err)
+			return
+		}
+		if !c.a.IsRunner(r) && r.Header.Get("Cookie") != "" {
+			if err := server.CheckSameOrigin(r); err != nil {
+				fail(w, 403, err)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+func (c *Controller) registerRunner(w http.ResponseWriter, r *http.Request) {
+	var in domain.AgentRunner
+	if !decode(w, r, &in) {
+		return
+	}
+	respond(w, 200, struct{}{}, c.s.RegisterRunner(r.Context(), in.RunnerID, in.Capabilities))
+}
+func (c *Controller) runnerHeartbeat(w http.ResponseWriter, r *http.Request) {
+	respond(w, 200, struct{}{}, c.s.HeartbeatRunner(r.Context(), r.PathValue("id")))
+}
+func (c *Controller) runners(w http.ResponseWriter, r *http.Request) {
+	if status, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	items, err := c.s.ListRunners(r.Context())
+	respond(w, 200, map[string]any{"items": items}, err)
+}
+func (c *Controller) slots(w http.ResponseWriter, r *http.Request) {
+	if status, err := c.a.RequireLogin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	items, err := c.s.ListSlots(r.Context())
+	respond(w, 200, map[string]any{"items": items}, err)
+}
+func (c *Controller) saveSlot(w http.ResponseWriter, r *http.Request) {
+	if err := server.CheckSameOrigin(r); err != nil {
+		fail(w, 403, err)
+		return
+	}
+	if status, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	name := r.PathValue("name")
+	slots, err := c.s.ListSlots(r.Context())
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	slot := domain.AgentSlot{Enabled: true, MaxConcurrency: 1, Roles: []string{"executor"}}
+	for _, v := range slots {
+		if v.Name == name {
+			slot = v
+			break
+		}
+	}
+	if !decode(w, r, &slot) {
+		return
+	}
+	slot.Name = name
+	if err := c.s.UpsertSlot(r.Context(), slot); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	slots, err = c.s.ListSlots(r.Context())
+	for _, v := range slots {
+		if v.Name == name {
+			slot = v
+			break
+		}
+	}
+	respond(w, 200, slot, err)
+}
+func (c *Controller) claim(w http.ResponseWriter, r *http.Request) {
+	var in domain.ClaimInput
+	if !decode(w, r, &in) {
+		return
+	}
+	item, err := c.s.ClaimDispatch(r.Context(), in)
+	if item == nil && err == nil {
+		w.WriteHeader(204)
+		return
+	}
+	respond(w, 200, item, err)
+}
+func (c *Controller) dispatchHeartbeat(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(w, 400, domain.ErrInvalid)
+		return
+	}
+	var in struct {
+		RunnerID     string `json:"runner_id"`
+		Stage        string `json:"stage"`
+		LeaseSeconds int    `json:"lease_seconds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	respond(w, 200, struct{}{}, c.s.HeartbeatDispatch(r.Context(), id, in.RunnerID, in.Stage, in.LeaseSeconds))
 }

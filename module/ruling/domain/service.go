@@ -8,9 +8,14 @@ import (
 	"time"
 )
 
-type Service struct{ repo Repository }
+type Service struct {
+	repo      Repository
+	onDecided func(context.Context, Ruling)
+}
 
-func NewService(repo Repository) *Service { return &Service{repo} }
+func (s *Service) SetOnDecided(fn func(context.Context, Ruling)) { s.onDecided = fn }
+
+func NewService(repo Repository) *Service { return &Service{repo: repo} }
 func normalize(v string) string           { return strings.ToLower(strings.TrimSpace(v)) }
 func validCategory(v string) bool {
 	return v == CategoryAutoRuled || v == CategoryNeedsUser || v == CategoryAdopted
@@ -91,5 +96,9 @@ func (s *Service) Decide(ctx context.Context, id int64, in DecideInput) (*Ruling
 	if err := s.repo.Decide(ctx, id, in, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id)
+	item, err := s.Get(ctx, id)
+	if err == nil && s.onDecided != nil {
+		s.onDecided(ctx, *item)
+	}
+	return item, err
 }

@@ -9,6 +9,7 @@ var ErrNotFound = errors.New("record not found")
 var ErrInvalid = errors.New("invalid input")
 
 const (
+	StatusQueued    = "queued"
 	StatusRunning   = "running"
 	StatusSucceeded = "succeeded"
 	StatusFailed    = "failed"
@@ -16,6 +17,14 @@ const (
 )
 
 type UpdateInput struct {
+	Effort    *string `json:"effort"`
+	RunnerID  *string `json:"runner_id"`
+	Branch    *string `json:"branch"`
+	PRNumber  *int64  `json:"pr_number"`
+	PRURL     *string `json:"pr_url"`
+	Stage     *string `json:"stage"`
+	ModelName *string `json:"model_name"`
+
 	Status     *string    `json:"status"`
 	OutputMD   *string    `json:"output_md"`
 	DurationMs *int64     `json:"duration_ms"`
@@ -23,6 +32,15 @@ type UpdateInput struct {
 }
 
 type DispatchRun struct {
+	LeaseExpiresAt *time.Time `json:"lease_expires_at"`
+	Effort         string     `json:"effort"`
+	RunnerID       string     `json:"runner_id"`
+	Branch         string     `json:"branch"`
+	PRNumber       int64      `json:"pr_number"`
+	PRURL          string     `json:"pr_url"`
+	Stage          string     `json:"stage"`
+	Role           string     `json:"role"`
+
 	ID           int64      `json:"id"`
 	Owner        string     `json:"owner"`
 	Repo         string     `json:"repo"`
@@ -41,6 +59,14 @@ type DispatchRun struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 type CreateInput struct {
+	Effort   string `json:"effort"`
+	RunnerID string `json:"runner_id"`
+	Branch   string `json:"branch"`
+	PRNumber int64  `json:"pr_number"`
+	PRURL    string `json:"pr_url"`
+	Stage    string `json:"stage"`
+	Role     string `json:"role"`
+
 	Owner        string     `json:"owner"`
 	Repo         string     `json:"repo"`
 	Title        string     `json:"title"`
