@@ -74,9 +74,17 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .runner-caps { display:flex; flex-wrap:wrap; gap:6px }
 .ws .agent-card-badges { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 .ws .drawer-backdrop { position:fixed; inset:0; z-index:100; background:rgba(15,23,42,.42); display:flex; justify-content:flex-end }
-.ws .runner-drawer { width:min(520px,100%); height:100%; background:var(--surface); border-left:1px solid var(--border); box-shadow:-8px 0 28px rgba(0,0,0,.18); display:flex; flex-direction:column; animation:slide-in .18s ease-out }
-.ws .runner-drawer-body { padding:16px 18px; overflow:auto; display:grid; gap:14px; align-content:start }
-.ws .runner-drawer-body h4 { margin:4px 0 0; font-size:14px }
+.ws .runner-drawer { width:min(560px,100%); height:100%; background:var(--surface); border-left:1px solid var(--border); box-shadow:-8px 0 28px rgba(0,0,0,.18); display:flex; flex-direction:column; animation:slide-in .18s ease-out }
+.ws .runner-drawer-body { padding:16px 20px; overflow:auto; display:grid; gap:14px; align-content:start }
+.ws .runner-drawer-body h4 { margin:4px 0 0; font-size:13.5px; color:var(--text-muted); font-weight:600 }
+.ws .harness-detail-card { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface); display:grid; gap:8px }
+.ws .harness-detail-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.ws .harness-detail-head strong { font-size:14.5px }
+.ws .harness-model-list { display:grid }
+.ws .harness-model-row { display:grid; grid-template-columns:minmax(136px,auto) 1fr; gap:12px; align-items:center; padding:7px 0; border-top:1px solid var(--border) }
+.ws .harness-model-name { font-size:13px; font-weight:500; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--text) }
+.ws .harness-model-efforts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px }
+.ws .effort-tag { font-size:11.5px; line-height:1.4; padding:1px 6px; border-radius:4px; background:var(--surface-alt); color:var(--text-muted); border:1px solid var(--border) }
 .ws .runner-kv { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--bg) }
 .ws .runner-kv>div { display:grid; gap:2px }
 .ws .runner-kv small { font-size:12px; color:var(--text-muted) }

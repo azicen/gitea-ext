@@ -260,30 +260,27 @@ export function RunnersPage({owner,repo}:PageProps) {
           </div>
           <h4>已注册 Harness 与探测模型</h4>
           <div className="runner-list">
-            {drawerRunner.harnesses.map(h=><div className="runner-card" key={h.name}>
-              <div className="runner-card-top">
-                <strong>{h.name}</strong>
-                <span className="chip">驱动：{h.adapter}</span>
-                <span className="chip">并发 {h.max_concurrency}</span>
-              </div>
-              <div>
-                <small className="muted">可用模型（{h.available_models?.length??0}）</small>
-                <div className="runner-caps" style={{marginTop:4}}>
-                  {h.available_models?.length ? h.available_models.map(m=>{
-                    const levels=h.model_efforts?.[m];
-                    return <span className="chip" key={m} title={levels?.length?`支持强度：${levels.join(" / ")}`:undefined}>
-                      {m}{levels?.length?<span className="muted"> · {levels.join("/")}</span>:null}
-                    </span>;
-                  }) : <span className="muted">未上报</span>}
+            {drawerRunner.harnesses.map(h=>{
+              const models = h.available_models ?? [];
+              const fallbackEfforts = h.available_efforts ?? [];
+              return <div className="harness-detail-card" key={h.name}>
+                <div className="harness-detail-head">
+                  <strong>{h.name}</strong>
+                  <span className="muted">驱动 {h.adapter} · 并发 {h.max_concurrency} · {models.length} 个模型</span>
                 </div>
-              </div>
-              {!Object.keys(h.model_efforts??{}).length && !!h.available_efforts?.length && <div>
-                <small className="muted">默认可选强度</small>
-                <div className="runner-caps" style={{marginTop:4}}>
-                  {h.available_efforts.map(ef=><span className="chip" key={ef}>{ef}</span>)}
-                </div>
-              </div>}
-            </div>)}
+                {models.length ? <div className="harness-model-list">
+                  {models.map(m=>{
+                    const levels = h.model_efforts?.[m]?.length ? h.model_efforts[m] : fallbackEfforts;
+                    return <div className="harness-model-row" key={m}>
+                      <span className="harness-model-name">{m}</span>
+                      <div className="harness-model-efforts">
+                        {levels.length ? levels.map(ef=><span className="effort-tag" key={ef}>{ef}</span>) : <span className="muted">—</span>}
+                      </div>
+                    </div>;
+                  })}
+                </div> : <div className="muted" style={{paddingTop:6}}>暂未上报可用模型</div>}
+              </div>;
+            })}
           </div>
           <h4>当前运行中任务</h4>
           {(()=>{
