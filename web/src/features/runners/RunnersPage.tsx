@@ -250,7 +250,7 @@ export function RunnersPage({owner,repo}:PageProps) {
             <h3>{drawerRunner.runner_id}</h3>
             <span className={"chip "+(drawerRunner.online?"succeeded":"offline")}>{drawerRunner.online?"在线":"离线"}</span>
           </div>
-          <button type="button" className="modal-close" aria-label="关闭" onClick={()=>setDrawerRunnerId(null)}>×</button>
+          <button type="button" className="modal-close" aria-label="关闭" onClick={()=>setDrawerRunnerId(null)}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
         <div className="runner-drawer-body">
           <div className="runner-kv">
@@ -305,7 +305,7 @@ export function RunnersPage({owner,repo}:PageProps) {
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-label={modal.mode==="create"?"新增智能体":"编辑智能体"}>
         <div className="modal-head">
           <h3>{modal.mode==="create"?"新增智能体":`编辑智能体 · ${modal.agent.name}`}</h3>
-          <button type="button" className="modal-close" aria-label="关闭" disabled={saving} onClick={()=>setModal(null)}>×</button>
+          <button type="button" className="modal-close" aria-label="关闭" disabled={saving} onClick={()=>setModal(null)}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
         <form className="modal-body" key={modal.mode==="create"?"create":modal.agent.name+":"+modal.agent.updated_at}
           onSubmit={e=>submit(e,modal.mode==="edit"?modal.agent:undefined)}>
