@@ -67,8 +67,19 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .runner-list { display:grid; gap:12px }
 .ws .agent-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr)); gap:12px }
 .ws .runner-card { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:8px }
+.ws .runner-clickable { cursor:pointer; transition:border-color .15s }
+.ws .runner-clickable:hover { border-color:var(--accent) }
 .ws .runner-card-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
 .ws .runner-caps { display:flex; flex-wrap:wrap; gap:6px }
+.ws .agent-card-badges { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.ws .drawer-backdrop { position:fixed; inset:0; z-index:100; background:rgba(15,23,42,.42); display:flex; justify-content:flex-end }
+.ws .runner-drawer { width:min(520px,100%); height:100%; background:var(--surface); border-left:1px solid var(--border); box-shadow:-8px 0 28px rgba(0,0,0,.18); display:flex; flex-direction:column; animation:slide-in .18s ease-out }
+.ws .runner-drawer-body { padding:16px 18px; overflow:auto; display:grid; gap:14px; align-content:start }
+.ws .runner-drawer-body h4 { margin:4px 0 0; font-size:14px }
+.ws .runner-kv { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--bg) }
+.ws .runner-kv>div { display:grid; gap:2px }
+.ws .runner-kv small { font-size:12px; color:var(--text-muted) }
+.ws .runner-kv span { font-size:13.5px; font-weight:600 }
 .ws .harness-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px }
 .ws .harness-card { padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:6px }
 .ws .harness-card-top { display:flex; align-items:center; justify-content:space-between; gap:8px }
@@ -91,10 +102,10 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .agent-add-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:10px }
 .ws .agent-card { padding:14px 16px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:12px }
 .ws .agent-card.agent-disabled { opacity:.72 }
-.ws .agent-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
-.ws .agent-card-title { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-.ws .agent-card-title strong { font-size:15px; margin-right:4px }
-.ws .agent-card-actions { display:flex; align-items:center; gap:10px }
+.ws .agent-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:nowrap }
+.ws .agent-card-title { display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden }
+.ws .agent-card-title strong { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .agent-card-actions { display:flex; align-items:center; gap:8px; flex:none }
 .ws .switch-inline { display:inline-flex; align-items:center; gap:6px; cursor:pointer; margin:0 }
 .ws .switch-inline input { margin:0 }
 .ws .agent-meta { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 14px; padding-top:10px; border-top:1px solid var(--border) }
@@ -108,9 +119,9 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .agent-fields :is(input,select,button) { box-sizing:border-box; min-width:0; height:34px; margin:0; border-radius:6px }
 .ws .agent-fields :is(input,select) { width:100%; padding:0 8px }
 .ws .agent-choice,.ws .stepper { display:flex; align-items:center; min-width:0; gap:5px }
-.ws .agent-choice button,.ws .stepper button { flex:none; white-space:nowrap; padding:0 8px; background:var(--surface); color:var(--text) }
-.ws .stepper button { width:34px; font-size:18px; line-height:1 }
-.ws .stepper input { text-align:center; appearance:textfield; font-variant-numeric:tabular-nums }
+.ws .agent-choice button,.ws .stepper button { flex:none; white-space:nowrap; padding:0 8px; background:var(--surface); color:var(--text); height:32px; box-sizing:border-box }
+.ws .stepper button { width:32px; padding:0; font-size:17px; line-height:1 }
+.ws .stepper input { flex:1; min-width:0; width:100%; height:32px; padding:0 6px; box-sizing:border-box; text-align:center; appearance:textfield; font-variant-numeric:tabular-nums }
 .ws .stepper input::-webkit-inner-spin-button { appearance:none }
 .ws .stepper button:disabled { opacity:.45; cursor:default }
 .ws .agent-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border) }
@@ -120,8 +131,8 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .role-pill:has(input:checked) { border-color:var(--accent); background:var(--doing-bg); color:var(--accent); font-weight:500 }
 .ws .role-pill input { width:auto; margin:0; accent-color:var(--accent) }
 .ws .agent-overview { display:grid }
-.ws .agent-overview-row { display:grid; grid-template-columns:minmax(150px,1.1fr) minmax(90px,.7fr) minmax(200px,1.4fr) minmax(210px,1.6fr) 74px; gap:12px; align-items:center; padding:9px 0; border-top:1px solid var(--border) }
-.ws .agent-overview-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.ws .agent-overview-roles { display:flex; flex-wrap:wrap; gap:4px }
+.ws .agent-overview-row { display:grid; grid-template-columns:minmax(150px,1.1fr) minmax(130px,.9fr) minmax(110px,.75fr) minmax(190px,1.3fr) minmax(200px,1.4fr) 74px; gap:12px; align-items:center; padding:9px 0; border-top:1px solid var(--border) }
+.ws .agent-overview-name,.ws .agent-overview-tiers { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .agent-overview-roles { display:flex; flex-wrap:nowrap; align-items:center; gap:4px; overflow:hidden }
 .ws .agent-overview-status { text-align:right }
 @media(max-width:960px) { .ws .agent-overview-row { grid-template-columns:1fr auto } }

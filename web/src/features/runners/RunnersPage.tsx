@@ -1,7 +1,7 @@
 import {formatTier,formatRole,type PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
 import {ApiError} from "../../api/client";
-import {fetchGiteaUsers,type GiteaUser,fetchRunners,fetchHarnesses,deleteAgent,type HarnessInfo,fetchAgents,saveAgent,type AgentRunner,type Agent} from "../../api/dispatch";
+import {cancelDispatch,fetchGiteaUsers,type GiteaUser,fetchRunners,fetchHarnesses,deleteAgent,type HarnessInfo,fetchAgents,saveAgent,listDispatches,type AgentRunner,type Agent,type DispatchRun} from "../../api/dispatch";
 
 const ALL_ROLES = ["executor","arbiter","reviewer","planner"] as const;
 
@@ -85,19 +85,20 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
 export function RunnersPage({owner,repo}:PageProps) {
   const [users,setUsers]=useState<GiteaUser[]>([]);
   const [modal,setModal]=useState<{mode:"create"} | {mode:"edit";agent:Agent} | null>(null);
+  const [drawerRunnerId,setDrawerRunnerId]=useState<string | null>(null);
   useEffect(()=>{
-    if(!modal)return;
-    const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setModal(null)};
+    if(!modal && !drawerRunnerId)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape"){setModal(null);setDrawerRunnerId(null)}};
     window.addEventListener("keydown",onKey);
     return ()=>window.removeEventListener("keydown",onKey);
-  },[modal]);
+  },[modal,drawerRunnerId]);
   useEffect(()=>{
     let active=true;
     fetchGiteaUsers(owner,repo).then(items=>{if(active)setUsers(items)});
     return ()=>{active=false};
   },[owner,repo]);
   const [revision,refresh]=useState(0);
-  const [data,setData]=useState<{runners:AgentRunner[];agents:Agent[];harnesses:HarnessInfo[]}>();
+  const [data,setData]=useState<{runners:AgentRunner[];agents:Agent[];harnesses:HarnessInfo[];running:DispatchRun[]}>();
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [saving,setSaving]=useState(false);
@@ -106,8 +107,11 @@ export function RunnersPage({owner,repo}:PageProps) {
     let timer:number;
     async function load(){
       try {
-        const [runners,agents,harnesses]=await Promise.all([fetchRunners(),fetchAgents(),fetchHarnesses()]);
-        if(active){setData({runners,agents,harnesses});setError("")}
+        const [runners,agents,harnesses,running]=await Promise.all([
+          fetchRunners(),fetchAgents(),fetchHarnesses(),
+          owner && repo ? listDispatches({owner,repo,status:"running"}).catch(()=>[]) : Promise.resolve([])
+        ]);
+        if(active){setData({runners,agents,harnesses,running});setError("")}
       } catch(e){
         if(active)setError("加载失败："+String(e));
       } finally {
@@ -116,7 +120,8 @@ export function RunnersPage({owner,repo}:PageProps) {
     }
     load();
     return ()=>{active=false;window.clearTimeout(timer)};
-  },[revision]);
+  },[revision,owner,repo]);
+  const drawerRunner=drawerRunnerId ? data?.runners.find(r=>r.runner_id===drawerRunnerId) ?? null : null;
 
   async function toggleEnabled(agent:Agent,enabled:boolean) {
     setSaving(true);
@@ -180,11 +185,12 @@ export function RunnersPage({owner,repo}:PageProps) {
       </div>
       {data?.runners.length===0 && <p className="muted">暂无运行器，启动 <code>gitea-ext-runner</code> 后将自动注册。</p>}
       <div className="runner-list">
-        {data?.runners.map(r=><div className="runner-card" key={r.runner_id}>
+        {data?.runners.map(r=><div className="runner-card runner-clickable" key={r.runner_id} onClick={()=>setDrawerRunnerId(r.runner_id)}>
           <div className="runner-card-top">
             <strong>{r.runner_id}</strong>
             <span className={"chip "+(r.online?"succeeded":"offline")}>{r.online?"在线":"离线"}</span>
             <span className="muted">最近心跳：{new Date(r.last_heartbeat_at).toLocaleString()}</span>
+            <button type="button" style={{marginLeft:"auto"}} onClick={e=>{e.stopPropagation();setDrawerRunnerId(r.runner_id)}}>详情</button>
           </div>
           <div className="runner-caps">
             {r.harnesses.map(c=><span className="chip" key={c.name} title={`驱动：${c.adapter}`}>{c.name}{c.available_models?.length?` · ${c.available_models.length} 模型`:""} · 并发 {c.max_concurrency}</span>)}
@@ -206,15 +212,17 @@ export function RunnersPage({owner,repo}:PageProps) {
           <div className="agent-card-head">
             <div className="agent-card-title">
               <strong>{s.name}</strong>{s.gitea_username && <span className="muted">@{s.gitea_username}</span>}
-              {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
-              <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
-              <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
             </div>
             <div className="agent-card-actions">
               <label className="switch-inline"><input type="checkbox" role="switch" checked={s.enabled} disabled={saving} onChange={e=>toggleEnabled(s,e.target.checked)}/><span>{s.enabled?"已启用":"已暂停"}</span></label>
               <button type="button" onClick={()=>setModal({mode:"edit",agent:s})}>编辑</button>
               <button type="button" disabled={saving} onClick={()=>remove(s.name)}>删除</button>
             </div>
+          </div>
+          <div className="agent-card-badges">
+            {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
+            <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
+            <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
           </div>
           <div className="agent-meta">
             <div className="agent-meta-item"><small>Harness</small><span>{s.harness}</span></div>
@@ -227,6 +235,62 @@ export function RunnersPage({owner,repo}:PageProps) {
         </div>)}
       </div>
     </section>
+    {drawerRunner && <div className="drawer-backdrop" onClick={e=>{if(e.target===e.currentTarget)setDrawerRunnerId(null)}}>
+      <aside className="runner-drawer" role="dialog" aria-modal="true" aria-label={`运行器详情 ${drawerRunner.runner_id}`}>
+        <div className="modal-head">
+          <div className="runner-card-top">
+            <h3>{drawerRunner.runner_id}</h3>
+            <span className={"chip "+(drawerRunner.online?"succeeded":"offline")}>{drawerRunner.online?"在线":"离线"}</span>
+          </div>
+          <button type="button" className="modal-close" aria-label="关闭" onClick={()=>setDrawerRunnerId(null)}>×</button>
+        </div>
+        <div className="runner-drawer-body">
+          <div className="runner-kv">
+            <div><small>最近心跳</small><span>{new Date(drawerRunner.last_heartbeat_at).toLocaleString()}</span></div>
+            <div><small>Harness 数量</small><span>{drawerRunner.harnesses.length}</span></div>
+            <div><small>总并发上限</small><span>{drawerRunner.harnesses.reduce((sum,h)=>sum+(h.max_concurrency||1),0)}</span></div>
+          </div>
+          <h4>已注册 Harness 与探测模型</h4>
+          <div className="runner-list">
+            {drawerRunner.harnesses.map(h=><div className="runner-card" key={h.name}>
+              <div className="runner-card-top">
+                <strong>{h.name}</strong>
+                <span className="chip">驱动：{h.adapter}</span>
+                <span className="chip">并发 {h.max_concurrency}</span>
+              </div>
+              <div>
+                <small className="muted">可用模型（{h.available_models?.length??0}）</small>
+                <div className="runner-caps" style={{marginTop:4}}>
+                  {h.available_models?.length ? h.available_models.map(m=><span className="chip" key={m}>{m}</span>) : <span className="muted">未上报</span>}
+                </div>
+              </div>
+              {!!h.available_efforts?.length && <div>
+                <small className="muted">可选强度</small>
+                <div className="runner-caps" style={{marginTop:4}}>
+                  {h.available_efforts.map(ef=><span className="chip" key={ef}>{ef}</span>)}
+                </div>
+              </div>}
+            </div>)}
+          </div>
+          <h4>当前运行中任务</h4>
+          {(()=>{
+            const active=(data?.running??[]).filter(run=>run.runner_id===drawerRunner.runner_id);
+            if(!active.length) return <p className="muted">当前空闲，暂无运行中的任务。</p>;
+            return <div className="runner-list">{active.map(run=><div className="runner-card" key={run.id}>
+              <div className="runner-card-top">
+                <strong>#{run.id} {run.title}</strong>
+                <button type="button" className="btn-danger" style={{marginLeft:"auto"}} disabled={saving} onClick={async()=>{
+                  if(!window.confirm(`确认中止派发 #${run.id}？`))return;
+                  setSaving(true);
+                  try { await cancelDispatch(run.id); refresh(v=>v+1); } finally { setSaving(false); }
+                }}>中止</button>
+              </div>
+              <div className="muted">{run.agent_name} · {run.harness || "—"} · {run.model_name || "—"} · 阶段 {run.stage || "running"}</div>
+            </div>)}</div>;
+          })()}
+        </div>
+      </aside>
+    </div>}
     {modal && <div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setModal(null)}}>
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-label={modal.mode==="create"?"新增智能体":"编辑智能体"}>
         <div className="modal-head">

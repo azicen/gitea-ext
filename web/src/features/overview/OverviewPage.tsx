@@ -12,10 +12,9 @@ function AgentPanel({jump}:Pick<PageProps,"jump">) {
     {agents.data?.length===0 && <p className="muted">暂无智能体，请在运行器页面新增智能体</p>}
     {!!agents.data?.length && <div className="agent-overview">
       {agents.data.map(agent=><div className="agent-overview-row" key={agent.name}>
-        <strong className="agent-overview-name">{agent.name}{agent.gitea_username && ` @${agent.gitea_username}`}</strong>
-        <span className="agent-overview-roles">{agent.roles.map(role=><span className="chip" key={role}>{formatRole(role)}</span>)}
-          <small>难度：{agent.tiers.map(formatTier).join("/")}</small>
-        </span>
+        <strong className="agent-overview-name">{agent.name}{agent.gitea_username && <span className="muted" style={{fontWeight:400}}> @{agent.gitea_username}</span>}</strong>
+        <span className="agent-overview-roles">{agent.roles.map(role=><span className="chip" key={role}>{formatRole(role)}</span>)}</span>
+        <span className="muted agent-overview-tiers">{agent.tiers.map(formatTier).join(" / ")}</span>
         <span className="muted">在线 Runner {agent.online_runners} · 空闲 {agent.free} · 占用 {agent.occupied}/{agent.max_concurrency}</span>
         <span className="muted">{agent.harness} · {agent.model||"—"} · {agent.effort||"—"}</span>
         <span className="agent-overview-status"><span className={"chip "+(agent.enabled?"succeeded":"offline")}>{agent.enabled?"已启用":"已暂停"}</span></span>

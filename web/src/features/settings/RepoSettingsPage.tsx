@@ -57,7 +57,7 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
               onChange={e=>change({...data.config,auto_merge:e.target.checked})}/></label>
           <div className="line">
             <span>最大返工轮数</span>
-            <span className="stepper" style={{width:112}}>
+            <span className="stepper" style={{width:124}}>
               <button type="button" aria-label="减少轮数" disabled={busy || data.config.max_rework_rounds<=1}
                 onClick={()=>change({...data.config,max_rework_rounds:Math.max(1,data.config.max_rework_rounds-1)})}>−</button>
               <input aria-label="最大返工轮数" type="number" min={1} max={10} required disabled={busy} key={version}
