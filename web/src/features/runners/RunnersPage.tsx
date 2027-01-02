@@ -239,10 +239,10 @@ export function RunnersPage({owner,repo}:PageProps) {
             </div>
           </div>
           <div className="agent-meta">
-            <div className="agent-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
             <div className="agent-meta-item"><small>Harness</small><span>{s.harness}</span></div>
             <div className="agent-meta-item"><small>模型</small><span>{s.model || "未设置"}</span></div>
             <div className="agent-meta-item"><small>强度</small><span>{s.effort || "未设置"}</span></div>
+            <div className="agent-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
             <div className="agent-meta-item"><small>最大并发</small><span>{s.max_concurrency}</span></div>
             <div className="agent-meta-item"><small>优先级</small><span>{formatPriority(s.priority)}</span></div>
           </div>
