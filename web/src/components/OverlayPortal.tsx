@@ -12,6 +12,26 @@ function getParentDocument(): Document | null {
   return null;
 }
 
+let cachedCss: string | null = null;
+
+function collectInlineCss(): string {
+  if (cachedCss !== null) return cachedCss;
+  const chunks: string[] = [
+    ':host{all:initial;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text,#1f2328);}',
+  ];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) {
+        chunks.push(rule.cssText);
+      }
+    } catch {
+      // Ignore cross-origin stylesheets if any.
+    }
+  }
+  cachedCss = chunks.join("\n");
+  return cachedCss;
+}
+
 export function OverlayPortal({ children }: { children: ReactNode }) {
   const [mountNode, setMountNode] = useState<HTMLElement | null>(null);
 
@@ -30,24 +50,9 @@ export function OverlayPortal({ children }: { children: ReactNode }) {
       "position:fixed;inset:0;z-index:2147483640;pointer-events:auto;";
 
     const shadow = host.attachShadow({ mode: "open" });
-
-    const baseStyle = parentDoc.createElement("style");
-    baseStyle.textContent =
-      ':host{all:initial;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text,#1f2328);}';
-    shadow.appendChild(baseStyle);
-
-    for (const node of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
-      if (node.tagName === "LINK") {
-        const link = parentDoc.createElement("link");
-        link.rel = "stylesheet";
-        link.href = (node as HTMLLinkElement).href;
-        shadow.appendChild(link);
-      } else {
-        const style = parentDoc.createElement("style");
-        style.textContent = node.textContent;
-        shadow.appendChild(style);
-      }
-    }
+    const style = parentDoc.createElement("style");
+    style.textContent = collectInlineCss();
+    shadow.appendChild(style);
 
     const root = parentDoc.createElement("div");
     root.className = "ws";
