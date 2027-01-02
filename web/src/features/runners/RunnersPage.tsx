@@ -1,5 +1,6 @@
 import {formatTier,formatRole,type PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
+import {OverlayPortal} from "../../components/OverlayPortal";
 import {ApiError} from "../../api/client";
 import {cancelDispatch,fetchGiteaUsers,type GiteaUser,fetchRunners,fetchHarnesses,deleteAgent,type HarnessInfo,fetchAgents,saveAgent,listDispatches,type AgentRunner,type Agent,type DispatchRun} from "../../api/dispatch";
 
@@ -242,7 +243,7 @@ export function RunnersPage({owner,repo}:PageProps) {
         </div>)}
       </div>
     </section>
-    {drawerRunner && <div className="drawer-backdrop" onClick={e=>{if(e.target===e.currentTarget)setDrawerRunnerId(null)}}>
+    {drawerRunner && <OverlayPortal><div className="drawer-backdrop" onClick={e=>{if(e.target===e.currentTarget)setDrawerRunnerId(null)}}>
       <aside className="runner-drawer" role="dialog" aria-modal="true" aria-label={`运行器详情 ${drawerRunner.runner_id}`}>
         <div className="modal-head">
           <div className="runner-card-top">
@@ -302,8 +303,8 @@ export function RunnersPage({owner,repo}:PageProps) {
           })()}
         </div>
       </aside>
-    </div>}
-    {modal && <div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setModal(null)}}>
+    </div></OverlayPortal>}
+    {modal && <OverlayPortal><div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setModal(null)}}>
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-label={modal.mode==="create"?"新增智能体":"编辑智能体"}>
         <div className="modal-head">
           <h3>{modal.mode==="create"?"新增智能体":`编辑智能体 · ${modal.agent.name}`}</h3>
@@ -318,6 +319,6 @@ export function RunnersPage({owner,repo}:PageProps) {
           </div>
         </form>
       </div>
-    </div>}
+    </div></OverlayPortal>}
   </>;
 }

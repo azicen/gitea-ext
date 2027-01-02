@@ -348,8 +348,8 @@
 
       const box = document.createElement("div");
       box.style.width = "100%";
-      box.style.border = "1px solid var(--color-secondary, #d0d7de)";
-      box.style.borderRadius = "6px";
+      box.style.border = "0";
+      box.style.borderRadius = "0";
       box.style.overflow = "hidden";
 
       const iframe = document.createElement("iframe");
