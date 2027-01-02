@@ -386,6 +386,11 @@
 
   function injectButton(dagEnabled) {
     const nav = document.querySelector(".secondary-nav");
+    if (nav && isDagView()) {
+      for (const active of nav.querySelectorAll("a.item.active")) {
+        if (active.id !== BTN_ID) active.classList.remove("active");
+      }
+    }
     if (nav && !document.getElementById(BTN_ID)) {
       const links = Array.from(nav.querySelectorAll("a[href]"));
       const find = name => links.find(a => new URL(a.href).pathname.replace(/\/$/, "").endsWith("/" + name));

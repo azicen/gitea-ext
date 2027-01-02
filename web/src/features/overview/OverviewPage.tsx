@@ -1,10 +1,8 @@
-import {useState} from "react";
-import {fetchRepoStatus,saveRepoConfig} from "../../api/admin";
 import {apiRequest} from "../../api/client";
 import {listRulings} from "../../api/ruling";
 import {listDispatches,fetchAgents} from "../../api/dispatch";
 import type {DagGraph} from "../dag/types";
-import {Action,formatTier,formatRole,Run,useLoad,type PageProps} from "../shared";
+import {formatTier,formatRole,Run,useLoad,type PageProps} from "../shared";
 
 function AgentPanel({jump}:Pick<PageProps,"jump">) {
   const agents=useLoad("agents",fetchAgents);
@@ -31,9 +29,6 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
   const params=new URLSearchParams({owner,repo,scope:query.get("scope")==="project" && Number(query.get("project"))>0?"project":"repo"});
   const project=query.get("project");
   if(project)params.set("project",project);
-  const [version,bump]=useState(0);
-  const status=useLoad([owner,repo,version],()=>fetchRepoStatus(owner,repo));
-  const current=status.data;
   const graph=useLoad(String(params),()=>apiRequest<DagGraph>("api/v1/dag?"+params));
   const rulings=useLoad([owner,repo],()=>listRulings({owner,repo}));
   const runs=useLoad([owner,repo],()=>listDispatches({owner,repo}));
@@ -52,14 +47,6 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
   const s=graph.data?.summary;
   const stats={"总任务":s?.total,"已完成":s?.done,"进行中":s?.doing,"可执行":s?.ready,"阻塞":s?.blocked,"待我拍板":pending?.length};
   return <>
-    {status.notice}
-    {current && <div className="bar">
-      <Action submit={async()=>{
-        await saveRepoConfig(current.owner,current.repo,{...current.config,paused:!current.config.paused});
-        bump(v=>v+1);
-      }}><button>{current.config.paused?"继续派发":"暂停派发"}</button></Action>
-      {current.config.paused && <span role="status" className="chip" style={{background:"#fef3c7",color:"#92400e"}}>自动派发已暂停，不会领取新任务</span>}
-    </div>}
     <div className="stats">{Object.entries(stats).map(([name,value])=>
       <section key={name}>{name}<strong>{value??"—"}</strong></section>)}</div>
     {graph.notice}

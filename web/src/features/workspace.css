@@ -4,10 +4,17 @@
 .workspace.workspace-auto .ws { max-width:none; padding:16px 18px }
 .workspace.workspace-auto .ws .split>div { max-height:none; overflow:visible }
 html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) { height:auto; overflow:hidden }
-.workspace nav { display:flex; flex:none; overflow:auto; background:var(--surface); border-bottom:1px solid var(--border); padding:0 10px }
-.workspace nav button { padding:12px 15px; border:0; border-bottom:3px solid transparent; background:none; color:var(--text); cursor:pointer; white-space:nowrap }
-.workspace nav button:hover,.workspace nav [aria-current] { color:var(--accent); border-color:var(--accent) }
+.workspace nav { display:flex; align-items:center; flex:none; overflow:auto; background:var(--surface); border-bottom:1px solid var(--border); padding:0 10px }
+.workspace nav>button { padding:12px 15px; border:0; border-bottom:3px solid transparent; background:none; color:var(--text); cursor:pointer; white-space:nowrap }
+.workspace nav>button:hover,.workspace nav [aria-current] { color:var(--accent); border-color:var(--accent) }
 .workspace nav b { margin-left:6px; background:#cf222e; color:white; padding:2px 6px; border-radius:16px; font-size:12px }
+.workspace nav .nav-actions { margin-left:auto; display:flex; align-items:center; gap:8px; padding:6px 4px 6px 12px; flex:none }
+.workspace nav .nav-paused-badge { font-size:12px; font-weight:500; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#92400e; white-space:nowrap }
+.workspace nav .nav-btn { padding:5px 12px; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer; white-space:nowrap; border:1px solid var(--border); background:var(--bg); color:var(--text) }
+.workspace nav .nav-btn-pause:hover { border-color:#d97706; color:#b45309; background:#fffbeb }
+.workspace nav .nav-btn-resume { background:#1a7f37; border-color:#1a7f37; color:white }
+.workspace nav .nav-btn-resume:hover { opacity:.9 }
+.workspace nav .nav-btn:disabled { opacity:.55; cursor:default }
 .ws-body { flex:1; min-height:0; overflow:auto; position:relative }
 .ws { padding:16px; max-width:1440px; margin:auto; overflow-wrap:anywhere; line-height:1.65 }
 .ws section,.ws fieldset,.ws .record { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:14px; min-width:0; margin:0 0 12px }
