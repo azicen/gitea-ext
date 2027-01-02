@@ -1,6 +1,6 @@
 ---
 name: gitea-ext-planner
-description: Use when planning projects, breaking down requirements into milestones/tasks/DAG dependencies, inspecting project progress or rulings, or applying task plans to a Gitea repository managed by gitea-ext via its MCP tools (`get_project_graph`, `list_rulings`, `list_agents`, `preview_plan`, `apply_plan`).
+description: 通过 gitea-ext MCP 协助完成项目需求拆解、DAG 依赖编排、裁决查询与任务计划幂等落地。
 ---
 
 # gitea-ext 项目规划与任务编排指南
