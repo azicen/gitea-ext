@@ -232,8 +232,8 @@ func TestHandlers(t *testing.T) {
 		t.Fatalf("webhook got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 7. Static index served directly at "/" and "/_ext/dispatch/" without redirect loops.
-	for _, p := range []string{"/", "/_ext/dispatch/", "/admin", "/_ext/dispatch/admin", "/_ext/dispatch/admin/"} {
+	// 7. Static index served under "/_ext/dispatch/" without redirect loops.
+	for _, p := range []string{"/_ext/dispatch/", "/_ext/dispatch/admin", "/_ext/dispatch/admin/"} {
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code != http.StatusOK || rec.Body.String() != "<html>ok</html>" {
@@ -257,7 +257,7 @@ func TestRepoStatus(t *testing.T) {
 		{"owner=alice&repo=demo", 200, false},
 	} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/repo-status?"+tc.query, nil))
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/_ext/dispatch/api/v1/repo-status?"+tc.query, nil))
 		if w.Code != tc.status {
 			t.Fatalf("%s: %d", tc.query, w.Code)
 		}
@@ -430,7 +430,7 @@ func TestArchiveTransfer(t *testing.T) {
 	defer srv.Close()
 	h := repoHandler(t, srv.URL)
 	for _, resource := range []string{"rulings", "dispatches"} {
-		path := "/api/v1/" + resource
+		path := "/_ext/dispatch/api/v1/" + resource
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(`{"owner":"org","repo":"old-name","title":"test"}`)))
 		if w.Code != 201 || !strings.Contains(w.Body.String(), `"repo_id":42`) {
@@ -464,6 +464,23 @@ func TestSubroutes(t *testing.T) {
 			if !strings.Contains(w.Body.String(), "/_ext/dispatch/") {
 				t.Fatal(page, w.Body)
 			}
+		}
+	}
+}
+
+func TestProxyFallback(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(r.URL.Path)) }))
+	defer upstream.Close()
+	h := server.NewHandler(config.Config{BasePath: "/ext", GiteaBaseURL: upstream.URL}, nil)
+	for _, path := range []string{"/", "/admin", "/api/v1/user", "/extra", "/ext/embed.js"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if path == "/ext/embed.js" {
+			if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("Content-Type") != "application/javascript; charset=utf-8" || !strings.Contains(w.Body.String(), "translateScopedLabels") {
+				t.Fatal("missing embed script or headers")
+			}
+		} else if w.Body.String() != path {
+			t.Errorf("fallback failed for %s", path)
 		}
 	}
 }

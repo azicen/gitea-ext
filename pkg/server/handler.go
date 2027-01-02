@@ -3,8 +3,10 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"gitea-ext/deploy"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
+	"gitea-ext/pkg/proxy"
 	"html"
 	"io/fs"
 	"net/http"
@@ -14,14 +16,27 @@ import (
 )
 
 type Handler struct {
+	upstream      http.Handler
 	cfg           config.Config
 	static        fs.FS
 	exact, prefix map[string]http.HandlerFunc
 }
 
 func NewHandler(cfg config.Config, static fs.FS) *Handler {
-	h := &Handler{cfg, static, map[string]http.HandlerFunc{}, map[string]http.HandlerFunc{}}
+	h := &Handler{proxy.NewGitea(cfg.GiteaBaseURL, cfg.BasePath), cfg, static, map[string]http.HandlerFunc{}, map[string]http.HandlerFunc{}}
 	h.Register("/healthz", h.handleHealth)
+	h.Register("/embed.js", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(405)
+			return
+		}
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		if r.Method == "GET" {
+			w.Write(deploy.EmbedJS)
+		}
+	})
 	return h
 }
 
@@ -43,6 +58,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	subPath := reqPath
 	if h.cfg.BasePath != "" && strings.HasPrefix(reqPath, h.cfg.BasePath+"/") {
 		subPath = strings.TrimPrefix(reqPath, h.cfg.BasePath)
+	} else if h.cfg.BasePath != "" && reqPath != "/healthz" {
+		h.upstream.ServeHTTP(w, r)
+		return
 	}
 
 	r = r.Clone(r.Context())

@@ -1,9 +1,7 @@
 (function () {
   "use strict";
 
-  const EXT_BASE = "/_ext/dispatch/";
-  const VIEW_PARAM = "view";
-  const VIEW_VALUE = "dispatch";
+  const EXT_BASE = new URL(".", document.currentScript.src).pathname;
   const BTN_ID = "gitea-ext-dag-toggle";
   const FRAME_WRAP_ID = "gitea-ext-dag-container";
 
@@ -19,7 +17,7 @@
   const projectId = match?.[4] || "";
 
   // Skip reserved top-level Gitea paths
-  const reserved = new Set(["api", "assets", "user", "org", "admin", "explore", "milestones", "notifications"]);
+  const reserved = new Set(["avatars", "repo", "issues", "pulls", "_ext", "swagger", "robots.txt", "favicon.ico", "api", "assets", "user", "org", "admin", "explore", "milestones", "notifications"]);
   if (reserved.has(owner.toLowerCase())) return;
 
   function parsePositiveInt(value) {
@@ -225,13 +223,18 @@
     const data = event.data;
     if (data?.type === "gitea-ext:page" && validPage(data.tab)) {
       const url = new URL(location.href);
-      url.searchParams.set("tab", data.tab);
+      url.pathname = dispatchPath(data.tab);
       for (const key of ["issue", "ruling", "focus"]) {
         const value = parsePositiveInt(data[key]);
         if (value) url.searchParams.set(key, String(value));
         else url.searchParams.delete(key);
       }
-      history.replaceState(history.state, "", url);
+      if (currentTab() !== data.tab) {
+        history.pushState(history.state, "", url);
+        applyFrameLayout(data.tab === "dag" ? "viewport" : "auto", 560);
+      } else if (url.href !== location.href) {
+        history.replaceState(history.state, "", url);
+      }
       return;
     }
     if (data?.type === "gitea-ext:resize") {
@@ -243,34 +246,57 @@
     const focus = parsePositiveInt(data.focus);
     if (!focus) return;
     const project = data.scope === "project" && parsePositiveInt(data.project);
-    const target = project ? `projects/${project}?view=dispatch&scope=project` : "issues?view=dispatch&scope=repo";
-    window.location.assign(`${base}/${target}&tab=dag&focus=${focus}`);
+    const query = new URLSearchParams({ focus });
+    if (project) {
+      query.set("scope", "project");
+      query.set("project", project);
+    }
+    window.location.assign(`${dispatchPath("dag")}?${query}`);
   });
 
   function validPage(tab) {
-    return /^(overview|dag|rulings|dispatches|runners|settings|admin)$/.test(tab);
+    return /^(overview|dag|rulings|dispatches|runners|settings)$/.test(tab);
   }
 
   function buildDagUrl() {
     const cur = new URLSearchParams(window.location.search);
     const sp = new URLSearchParams({ owner, repo });
     sp.set("embed", "1");
-    sp.set("scope", currentScope());
-    const tab = cur.get("tab");
-    const page = validPage(tab) ? tab : "overview";
+    const project = parsePositiveInt(cur.get("project"));
+    if (project) sp.set("scope", currentScope());
+    const page = currentTab();
     for (const key of ["issue", "ruling"]) {
       if (cur.has(key)) sp.set(key, cur.get(key));
     }
     const focus = parsePositiveInt(cur.get("focus"));
     if (focus) sp.set("focus", String(focus));
-    if (projectId) sp.set("project", projectId);
+    if (project) sp.set("project", String(project));
     return `${EXT_BASE}${page}?${sp.toString()}`;
   }
 
-  function isDagView() {
-    const sp = new URLSearchParams(window.location.search);
-    return sp.get(VIEW_PARAM) === VIEW_VALUE;
+  function dispatchMatch() {
+    return location.pathname.match(/^\/([^/]+)\/([^/]+)\/dispatch(?:\/([^/]+))?\/?$/);
   }
+
+  function isDagView() {
+    return !!dispatchMatch();
+  }
+
+  function currentTab() {
+    const tab = dispatchMatch()?.[3];
+    return validPage(tab) ? tab : "overview";
+  }
+
+  function dispatchPath(tab) {
+    return base + "/dispatch" + (tab === "overview" ? "" : "/" + tab);
+  }
+
+  window.addEventListener("popstate", () => {
+    const frame = document.querySelector(`#${FRAME_WRAP_ID} iframe`);
+    if (!frame || !isDagView()) return;
+    applyFrameLayout(currentTab() === "dag" ? "viewport" : "auto", 560);
+    frame.contentWindow.location.replace(buildDagUrl());
+  });
 
   function findMainContentContainer() {
     return (
@@ -336,8 +362,7 @@
       box.appendChild(iframe);
       wrap.appendChild(box);
       host.appendChild(wrap);
-      const tab = new URLSearchParams(window.location.search).get("tab");
-      applyFrameLayout(tab && tab !== "dag" ? "auto" : "viewport", 560);
+      applyFrameLayout(currentTab() === "dag" ? "viewport" : "auto", 560);
     } else {
       const frame = wrap.querySelector("iframe");
       if (frame.contentWindow.location.href !== new URL(buildDagUrl(), location.href).href) frame.src = buildDagUrl();
@@ -351,24 +376,9 @@
     link.className = scope === "repo" ? "item" : "ui primary compact button";
     link.style.cssText = "display:inline-flex;align-items:center;gap:6px" +
       (scope === "project" ? ";font-weight:600" : "");
-    const url = new URL(window.location.href);
-    if (!match || match[5]) {
-      url.pathname = base + "/issues";
-      url.search = "";
-    }
-    url.hash = "";
-    url.searchParams.delete("focus");
-    if (scope === "repo" && isDagView()) {
-      link.classList.add("active");
-      url.searchParams.delete(VIEW_PARAM);
-      url.searchParams.delete("scope");
-      url.searchParams.delete("tab");
-    } else {
-      url.searchParams.set(VIEW_PARAM, VIEW_VALUE);
-      url.searchParams.set("scope", scope);
-      url.searchParams.set("tab", scope === "repo" ? "overview" : "dag");
-    }
-    link.href = url.href;
+    if (scope === "repo" && isDagView()) link.classList.add("active");
+    link.href = scope === "repo" ? dispatchPath("overview")
+      : `${dispatchPath("dag")}?scope=project&project=${projectId}`;
     link.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="6" width="4" height="4" rx="1"/><path d="M5 8h3M11 3H8v10h3"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1"/></svg>';
     link.append(scope === "repo" ? "调度台" : "本看板网络图");
     return link;
@@ -485,7 +495,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <button type="submit" class="ui primary button">保存调度台设置</button>
             <button type="button" class="ui button">立即修复标签</button>
-            <a style="margin-left:auto" href="/_ext/dispatch/admin">全局仓库管理 ↗</a>
+            <a style="margin-left:auto" href="${EXT_BASE}admin">全局仓库管理 ↗</a>
           </div>
           <div role="status"></div>
         </form>
@@ -569,8 +579,8 @@
     const dagEnabled = status.config?.enable_dag === true;
     injectButton(dagEnabled);
     if (!dagEnabled && currentScope() === "project") return;
-    if (!match) return;
-    if (match[5]) return dagEnabled && initRelation();
+    if (!match && !isDagView()) return;
+    if (match?.[5]) return dagEnabled && initRelation();
     renderView();
   }
 

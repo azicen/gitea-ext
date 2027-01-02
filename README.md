@@ -31,7 +31,7 @@
 - **自动状态分类**：已关闭的任务为 `done`。开放任务先看独占标签，再看旧标签和看板列。其余任务有未关闭的前置依赖时为 `todo`，否则为 `ready`。
 - **环检测**：自动标记循环依赖节点并顶部告警。
 - **AI 调度接口**：`GET /api/v1/ready?owner=<o>&repo=<r>&project=<id>` 直接返回当前可并行启动的任务列表。
-- **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl`（附带内容哈希 `?v=<hash>` 防缓存）与 `gitea-ext-embed.js`，在 Gitea 仓库顶栏挂载「调度台」（默认进入总控面板）、在看板工具栏挂载「本看板网络图」按钮，支持 `?view=dispatch` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
+- **同源无侵入嵌入 Gitea**：内置反向代理自动在 HTML 页面插入脚本，在仓库顶栏显示「调度台」，在看板工具栏显示「本看板网络图」。
 
 ## 全局仓库管理
 
@@ -111,7 +111,6 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 | `DISABLE_AUTH` | `false` | 仅 `1`、`true`、`yes`（忽略大小写）跳过登录和权限检查，仅限隔离开发环境 |
 | `GITEA_TOKEN` | 空 | 可选静态 Token；为空时自动透传浏览器的 `Cookie`/`Authorization`（不缓存以防串权） |
 | `GITEA_CLI_PATH` | 空 | 可选本机已登录 `gt` CLI 路径（仅限本地免 Token 只读预览） |
-| `INJECT_CUSTOM_DIR` | 空 | 可选；设置后启动服务前自动执行一次 `inject` |
 | `SQLITE_PATH` | `./data/gitea-ext.db` | 仓库配置文件，自动建目录和表。容器部署请挂载持久化目录 |
 | `RECONCILE_INTERVAL_SECONDS` | `300` | 非负整数。配置静态 Token 时启动即巡检，首次失败每隔 5 秒重试，最多重试 3 次，之后按此秒数重复。设为 0 关闭后台巡检，保留按需检查 |
 | `CACHE_TTL_SECONDS` | `30` | 仅在配置 `GITEA_TOKEN` 或 `GITEA_CLI_PATH` 时生效的内存缓存秒数 |
@@ -120,9 +119,9 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 
 ## 嵌入 Gitea（生产部署参考）
 
-1. 将 `deploy/k8s-gitea-ext.yaml` 中的域名、命名空间和镜像按需替换后部署到集群（`HTTPRoute` 将 `git.example.com/_ext/dispatch` 转发到 `gitea-ext:8080`）。
-2. 在 Gitea StatefulSet 中添加 `initContainer`（见 `deploy/k8s-gitea-ext.yaml` 底部示例），通过 `gitea-ext inject --custom-dir <custom-dir>` 自动幂等写入 `footer.tmpl` 与 `gitea-ext-embed.js`（也可手动挂载 `deploy/footer.tmpl` 与 `deploy/gitea-ext-embed.js`）。
-3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效。开启调度台和活动网络图后，访问 `https://git.example.com/alice/demo/projects/1`，点击「本看板网络图」即可切换至 `?view=dispatch`。
+1. 按 `deploy/k8s-gitea-ext.yaml` 替换网关、域名、命名空间和镜像，将站点 `/` 统一转发到 `gitea-ext:8080`。
+2. `GITEA_BASE_URL` 指向 Gitea 内部服务，避免代理循环。`GITEA_PUBLIC_URL` 使用外部访问地址。无需修改 Gitea 模板或重启 Gitea。
+3. 启用仓库调度台后，可直接访问或刷新 `/{owner}/{repo}/dispatch` 和 `/{owner}/{repo}/dispatch/dag`。
 4. 如需实时刷新缓存，可在 Gitea 仓库中添加 Webhook 指向 `https://git.example.com/_ext/dispatch/api/v1/webhook`（勾选 Issues 事件）。
 
 ## 计划与远程 MCP

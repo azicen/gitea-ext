@@ -45,7 +45,8 @@ function Workspace({q,sync}:{q:URLSearchParams;sync:()=>void}) {
     for(const key of ["issue","ruling","focus"])url.searchParams.delete(key);
     url.pathname=apiBase()+tab;
     for(const [key,n] of Object.entries(params))url.searchParams.set(key,String(n));
-    history.pushState(null,"",url);
+    if (embedded) history.replaceState(null,"",url);
+    else history.pushState(null,"",url);
     sync();
   };
   const embedded=q.get("embed")==="1";

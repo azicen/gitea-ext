@@ -16,7 +16,7 @@ COPY cmd/ ./cmd/
 COPY pkg/ ./pkg/
 COPY migration/ ./migration/
 COPY module/ ./module/
-COPY deploy/ ./deploy/
+COPY deploy/embed.go deploy/gitea-ext-embed.js ./deploy/
 COPY web/embed.go ./web/embed.go
 COPY --from=web-builder /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/gitea-ext ./cmd/server
@@ -24,7 +24,6 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /out/gitea-ext-runner ./cmd/runner
 
 FROM alpine:3.21
-LABEL org.opencontainers.image.source="https://github.com/azicen/gitea-ext"
 RUN apk add --no-cache ca-certificates tzdata git
 ENV TZ=Asia/Shanghai
 COPY --from=go-builder /out/gitea-ext /usr/local/bin/gitea-ext
