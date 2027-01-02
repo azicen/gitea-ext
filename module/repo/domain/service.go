@@ -486,3 +486,5 @@ func (s *Service) ReconcileReleased(ctx context.Context, owner, name string, a g
 	_, err = s.reconcileStatus(ctx, st, true, a, released)
 	return err
 }
+
+func (s *Service) ListConfigs(ctx context.Context) ([]RepoConfig, error) { return s.repo.List(ctx) }

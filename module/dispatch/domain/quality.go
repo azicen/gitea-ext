@@ -8,9 +8,10 @@ import (
 )
 
 type Quality struct {
-	settings *repo.Service
-	client   *gitea.Client
-	locks    sync.Map
+	settings   *repo.Service
+	client     *gitea.Client
+	locks      sync.Map
+	scheduling sync.Map
 }
 
 func (s *Service) ConfigureQuality(settings *repo.Service, client *gitea.Client) {
@@ -79,6 +80,9 @@ func followUp(run *DispatchRun, limit int, stage, feedback string) *CreateInput 
 		in.Role = "reviewer"
 		in.ExcludeAgent = run.AgentName
 		in.PromptMD = "只读审查 PR 差异，核对关联工单的验收要求。"
+		if feedback != "" {
+			in.PromptMD += "\nCI 检查结果：\n" + feedback
+		}
 	case run.ReworkRound >= limit:
 		in.Role = "arbiter"
 		in.Stage = "escalated"
@@ -93,7 +97,7 @@ func followUp(run *DispatchRun, limit int, stage, feedback string) *CreateInput 
 
 func (s *Service) ReportCI(ctx context.Context, id int64, in CIInput) (*DispatchRun, error) {
 	return s.transition(ctx, id, func(run *DispatchRun, cfg repo.RepoConfig) (UpdateInput, *CreateInput, error) {
-		if run.Role != "executor" || run.Stage == "ci_success" || run.Stage == "ci_failure" || (in.State != "success" && in.State != "failure") {
+		if run.Role != "executor" || (run.Stage != "" && run.Stage != "pr_open" && run.Stage != "ci_pending") || (in.State != "success" && in.State != "failure") {
 			return UpdateInput{}, nil, ErrInvalid
 		}
 		stage := "ci_" + in.State
@@ -128,7 +132,7 @@ func (s *Service) ReportReview(ctx context.Context, id int64, in ReviewInput) (*
 		if in.Verdict == "changes_requested" {
 			return patch, followUp(run, cfg.MaxReworkRounds, "reworking", in.SummaryMD), nil
 		}
-		if available && cfg.AutoMerge {
+		if available && cfg.AutoMerge && !cfg.Paused {
 			merged, conflict, sha, err := client.MergePullRequest(ctx, run.Owner, run.Repo, run.PRNumber, cfg.MergeStyle, run.Title)
 			if err != nil {
 				return patch, nil, err
@@ -139,6 +143,9 @@ func (s *Service) ReportReview(ctx context.Context, id int64, in ReviewInput) (*
 			if merged {
 				stage = "merged"
 				patch.MergeSHA = &sha
+				if s.quality.settings != nil {
+					s.quality.settings.TriggerReconcileAsync(run.Owner, run.Repo, true, run.RepoID)
+				}
 			}
 		}
 		return patch, nil, nil

@@ -488,6 +488,7 @@
     const autoFields = [
       ["paused", "暂停自动派发"],
       ["auto_merge", "自动合并"],
+      ["require_ci", "需要 CI 通过（先跑完 CI 再启动审查者）"],
     ];
     const card = document.createElement("div");
     card.id = id;

@@ -21,7 +21,7 @@ func TestUpFreshDatabase(t *testing.T) {
 	previous := slog.Default()
 	defer slog.SetDefault(previous)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	for _, count := range []string{`"count":2}`, `"count":0}`} {
+	for _, count := range []string{`"count":3}`, `"count":0}`} {
 		logs.Reset()
 		if err := Up(t.Context(), db); err != nil {
 			t.Fatal(err)

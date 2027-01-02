@@ -115,16 +115,17 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 		}
 		// Prefer any eligible pair over a blocked pair, then FIFO and agent priority.
 		var pick struct {
-			ID                           int64
-			Harness, Name, Model, Effort string
-			Available                    bool
+			ID                                          int64
+			Harness, Name, GiteaUsername, Model, Effort string
+			Available                                   bool
 		}
-		q := tx.Raw(`SELECT d.id,s.harness,s.name,s.model,s.effort,
+		q := tx.Raw(`SELECT d.id,s.harness,s.name,s.gitea_username,s.model,s.effort,
  (s.enabled=1 AND (SELECT count(*) FROM dispatch_runs WHERE status='running' AND agent_name=s.name)<s.max_concurrency) available
  FROM json_each(?) a JOIN agents s ON s.harness=a.value
  JOIN dispatch_runs d ON d.status='queued' AND (d.preferred_agent=s.name OR (d.preferred_agent=''))
  WHERE NOT EXISTS (SELECT 1 FROM repo_configs c WHERE c.paused=1 AND (
    (d.repo_id>0 AND c.repo_id=d.repo_id) OR (d.repo_id=0 AND c.owner=d.owner AND c.repo=d.repo)))
+ AND (d.stage <> 'reviewing' OR s.name <> d.exclude_agent)
  AND EXISTS (SELECT 1 FROM json_each(s.roles_json) role WHERE role.value=d.role)
  AND ((d.role<>'executor' AND d.tier='') OR EXISTS (
    SELECT 1 FROM json_each(s.tiers_json) tier WHERE tier.value=COALESCE(NULLIF(d.tier,''),'medium')
@@ -137,10 +138,10 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 			busy = true
 			return nil
 		}
-		if err := affected(tx.Exec(`UPDATE dispatch_runs SET status='running',runner_id=?,harness=?,agent_name=?,
+		if err := affected(tx.Exec(`UPDATE dispatch_runs SET status='running',runner_id=?,harness=?,agent_name=?,gitea_username=?,
  model_name=COALESCE(NULLIF(model_name,''),?),effort=COALESCE(NULLIF(effort,''),?),
  stage=CASE WHEN stage IN ('reworking','rebasing','escalated','reviewing') THEN stage ELSE 'coding' END,started_at=?,updated_at=?,finished_at=NULL,lease_expires_at=? WHERE id=? AND status='queued'`,
-			in.RunnerID, pick.Harness, pick.Name, pick.Model, pick.Effort, now, now, expiry(now, in.LeaseSeconds), pick.ID)); err != nil {
+			in.RunnerID, pick.Harness, pick.Name, pick.GiteaUsername, pick.Model, pick.Effort, now, now, expiry(now, in.LeaseSeconds), pick.ID)); err != nil {
 			return err
 		}
 		var e error

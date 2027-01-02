@@ -128,7 +128,7 @@ func TestAgentClaims(t *testing.T) {
 		x, y = y, x
 	}
 	v := x.item
-	if x.err != nil || y.err != domain.ErrAgentBusy || v == nil || v.ID != 1 || v.Harness != "cli" || v.ModelName != "manual" || v.Effort != "high" || v.AgentName != "a" || v.LeaseExpiresAt == nil || !slices.Equal(v.IssueNumbers, []int64{7}) {
+	if x.err != nil || y.err != domain.ErrAgentBusy || v == nil || v.ID != 1 || v.Harness != "cli" || v.ModelName != "manual" || v.Effort != "high" || v.GiteaUsername != "manual" || v.AgentName != "a" || v.LeaseExpiresAt == nil || !slices.Equal(v.IssueNumbers, []int64{7}) {
 		t.Fatal(v, x.err, y.err)
 	}
 	check(0)
@@ -444,5 +444,103 @@ func TestPauseAndCancel(t *testing.T) {
 	failed := "failed"
 	if _, err := s.Update(ctx, v.ID, domain.UpdateInput{Status: &failed}); err == nil {
 		t.Fatal("late update accepted")
+	}
+}
+
+func TestAutomation(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		required  bool
+		ci, stage string
+	}{
+		{"pending", true, `{"total_count":1,"state":"pending"}`, "pr_open"},
+		{"missing", true, `{}`, "pr_open"},
+		{"optional", false, `{}`, "reviewing"},
+		{"optional pending", false, `{"total_count":1,"state":"pending"}`, "pr_open"},
+		{"failure", true, `{"total_count":1,"state":"failure","statuses":[{"state":"failure","context":"lint","description":"bad"}]}`, "reworking"},
+		{"success", true, `{"total_count":1,"state":"success","statuses":[{"state":"success","context":"lint","description":"passed"}]}`, "reviewing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := gorm.Open(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gorm.Close(db)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" {
+					t.Error("unexpected merge")
+				}
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/issues"):
+					w.Write([]byte(`[{"state":"open","title":"task","number":1,"labels":[{"name":"status/ready"},{"name":"tier/hard"}]},{"state":"open","title":"existing","number":2,"labels":[{"name":"status/ready"}]}]`))
+				case strings.HasSuffix(r.URL.Path, "/pulls/3"):
+					w.Write([]byte(`{"state":"open","head":{"sha":"abc"}}`))
+				case strings.HasSuffix(r.URL.Path, "/commits/abc/status"):
+					w.Write([]byte(tc.ci))
+				default:
+					w.Write([]byte(`{"id":42,"full_name":"a/b"}`))
+				}
+			}))
+			defer srv.Close()
+			client := gitea.NewClient(srv.URL, "", "token")
+			store := configs.NewRepository(db)
+			s := domain.NewService(infras.NewRepository(db))
+			s.ConfigureQuality(repo.NewService(store, client), client)
+			cfg := repo.RepoConfig{RepoID: 42, Owner: "a", Repo: "b", Enabled: true, EnableDispatches: true, Paused: true, AutoMerge: true, MaxReworkRounds: 2, MergeStyle: "squash", RequireCI: tc.required}
+			save := func() {
+				if _, e := store.Save(ctx, cfg); e != nil {
+					t.Fatal(e)
+				}
+			}
+			tick := func(count int) []domain.DispatchRun {
+				if e := s.AutoTick(ctx); e != nil {
+					t.Fatal(e)
+				}
+				runs, e := s.List(ctx, domain.ListFilter{RepoID: 42, Owner: "a", Repo: "b"})
+				if e != nil || len(runs) != count {
+					t.Fatal(e, runs)
+				}
+				return runs
+			}
+			save()
+			tick(0)
+			cfg.Paused = false
+			save()
+			_, err = s.Create(ctx, domain.CreateInput{RepoID: 42, Owner: "a", Repo: "b", Role: "executor", AgentName: "worker", Title: "existing", Stage: "pr_open", Status: domain.StatusSucceeded, PRNumber: 3, Branch: "topic", IssueNumbers: []int64{2}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 3
+			if tc.stage == "pr_open" {
+				count = 2
+			}
+			tick(count)
+			runs := tick(count)
+			queued := runs[count-2]
+			if queued.Stage != "queued" || queued.Tier != "hard" || queued.IssueNumbers[0] != 1 {
+				t.Fatal(queued)
+			}
+			next := runs[0]
+			if count == 2 {
+				next = runs[1]
+			}
+			if next.Stage != tc.stage {
+				t.Fatal(next)
+			}
+			if tc.name == "failure" && (next.Role != "executor" || next.Branch != "topic" || !strings.Contains(next.PromptMD, "bad")) {
+				t.Fatal(next)
+			}
+			if tc.name == "success" {
+				if next.Role != "reviewer" || next.ExcludeAgent != "worker" || !strings.Contains(next.PromptMD, "lint (success): passed") {
+					t.Fatal(next)
+				}
+				cfg.Paused = true
+				save()
+				if _, e := s.ReportReview(ctx, next.ID, domain.ReviewInput{Verdict: "approved"}); e != nil {
+					t.Fatal(e)
+				}
+			}
+		})
 	}
 }

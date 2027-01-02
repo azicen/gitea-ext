@@ -1,6 +1,8 @@
 {
   "runner_id": "runner-01",
   "control_plane_url": "https://git.example.com/_ext/dispatch",
+  "gitea_token_env": "GITEA_TOKEN",
+  "account_token_envs": { "claude": "GITEA_TOKEN_CLAUDE" },
   "harnesses": [
     {
       "name": "codex",

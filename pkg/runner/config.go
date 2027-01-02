@@ -11,15 +11,17 @@ import (
 )
 
 type Config struct {
-	RunnerID                 string          `json:"runner_id"`
-	ControlPlaneURL          string          `json:"control_plane_url"`
-	RunnerTokenEnv           string          `json:"runner_token_env"`
-	GiteaBaseURL             string          `json:"gitea_base_url"`
-	WorkRoot                 string          `json:"work_root"`
-	PollIntervalSeconds      int             `json:"poll_interval_seconds"`
-	HeartbeatIntervalSeconds int             `json:"heartbeat_interval_seconds"`
-	LeaseSeconds             int             `json:"lease_seconds"`
-	Harnesses                []HarnessConfig `json:"harnesses"`
+	GiteaTokenEnv            string            `json:"gitea_token_env,omitempty"`
+	AccountTokenEnvs         map[string]string `json:"account_token_envs,omitempty"`
+	RunnerID                 string            `json:"runner_id"`
+	ControlPlaneURL          string            `json:"control_plane_url"`
+	RunnerTokenEnv           string            `json:"runner_token_env"`
+	GiteaBaseURL             string            `json:"gitea_base_url"`
+	WorkRoot                 string            `json:"work_root"`
+	PollIntervalSeconds      int               `json:"poll_interval_seconds"`
+	HeartbeatIntervalSeconds int               `json:"heartbeat_interval_seconds"`
+	LeaseSeconds             int               `json:"lease_seconds"`
+	Harnesses                []HarnessConfig   `json:"harnesses"`
 }
 type HarnessConfig struct {
 	Name    string `json:"name"`
@@ -30,10 +32,10 @@ type HarnessConfig struct {
 	AvailableModels  []string            `json:"available_models,omitempty"`
 	AvailableEfforts []string            `json:"available_efforts,omitempty"`
 	ModelEfforts     map[string][]string `json:"model_efforts,omitempty"`
-	GiteaTokenEnv    string   `json:"gitea_token_env"`
-	Command          []string `json:"command"`
-	ExtraArgs        []string `json:"extra_args"`
-	TimeoutSeconds   int      `json:"timeout_seconds"`
+	GiteaTokenEnv    string              `json:"gitea_token_env"`
+	Command          []string            `json:"command"`
+	ExtraArgs        []string            `json:"extra_args"`
+	TimeoutSeconds   int                 `json:"timeout_seconds"`
 }
 
 var segment = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$`)
@@ -63,6 +65,9 @@ func (c *Config) defaults() error {
 	}
 	if !validURL(c.GiteaBaseURL) {
 		return errors.New("invalid gitea_base_url")
+	}
+	if c.GiteaTokenEnv == "" {
+		c.GiteaTokenEnv = "GITEA_TOKEN"
 	}
 	if c.RunnerTokenEnv == "" {
 		c.RunnerTokenEnv = "RUNNER_TOKEN"
@@ -108,4 +113,43 @@ func (c *Config) defaults() error {
 		}
 	}
 	return nil
+}
+
+var invalidEnvChar = regexp.MustCompile(`[^A-Z0-9]`)
+
+func sanitizeEnvKey(user string) string {
+	return invalidEnvChar.ReplaceAllString(strings.ToUpper(user), "_")
+}
+func resolveGiteaToken(c Config, h HarnessConfig, user string) string {
+	if user != "" {
+		if token := os.Getenv(c.AccountTokenEnvs[user]); token != "" {
+			return token
+		}
+		if token := os.Getenv("GITEA_TOKEN_" + sanitizeEnvKey(user)); token != "" {
+			return token
+		}
+	}
+	if token := os.Getenv(h.GiteaTokenEnv); token != "" {
+		return token
+	}
+	if c.GiteaTokenEnv == "" {
+		return os.Getenv("GITEA_TOKEN")
+	}
+	return os.Getenv(c.GiteaTokenEnv)
+}
+func (c Config) tokenEnvs() []string {
+	names := []string{c.RunnerTokenEnv, c.GiteaTokenEnv, "GITEA_TOKEN"}
+	for _, h := range c.Harnesses {
+		names = append(names, h.GiteaTokenEnv)
+	}
+	for _, key := range c.AccountTokenEnvs {
+		names = append(names, key)
+	}
+	for _, pair := range os.Environ() {
+		key, _, _ := strings.Cut(pair, "=")
+		if strings.HasPrefix(strings.ToUpper(key), "GITEA_TOKEN_") {
+			names = append(names, key)
+		}
+	}
+	return names
 }

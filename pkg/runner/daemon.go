@@ -37,10 +37,7 @@ func NewDaemon(c Config, ex Executor) (*Daemon, error) {
 	if l, ok := ex.(*LocalProcessExecutor); ok {
 		l.WorkRoot = c.WorkRoot
 		l.GiteaBaseURL = c.GiteaBaseURL
-		l.TokenEnvs = append(l.TokenEnvs, c.RunnerTokenEnv)
-		for _, a := range c.Harnesses {
-			l.TokenEnvs = append(l.TokenEnvs, a.GiteaTokenEnv)
-		}
+		l.TokenEnvs = append(l.TokenEnvs, c.tokenEnvs()...)
 	}
 	return &Daemon{c, NewControlClient(c.ControlPlaneURL, token), ex}, nil
 }
@@ -61,10 +58,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	c := d.cfg
 	var caps []domain.RunnerHarness
 	semaphores := map[string]chan struct{}{}
-	tokenEnvs := []string{c.RunnerTokenEnv}
-	for _, a := range c.Harnesses {
-		tokenEnvs = append(tokenEnvs, a.GiteaTokenEnv)
-	}
+	tokenEnvs := c.tokenEnvs()
 	for _, a := range c.Harnesses {
 		models, efforts, modelEfforts := discoverCapabilitiesDetailed(a, tokenEnvs)
 		caps = append(caps, domain.RunnerHarness{AvailableModels: models, AvailableEfforts: efforts, ModelEfforts: modelEfforts, Name: a.Name, Adapter: a.Adapter, MaxConcurrency: a.MaxConcurrency})
@@ -146,7 +140,7 @@ func (d *Daemon) execute(parent context.Context, a HarnessConfig, v *domain.Disp
 	poll, stopPolling := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { ticks(poll, min(lease/3, 5*time.Second), func() { renew("") }) })
-	token := os.Getenv(a.GiteaTokenEnv)
+	token := resolveGiteaToken(d.cfg, a, v.GiteaUsername)
 	api := gitea.NewClient(d.cfg.GiteaBaseURL, "", token)
 	patch := d.perform(ctx, a, v, api, token, renew)
 	stopPolling()
@@ -276,9 +270,19 @@ func (d *Daemon) perform(ctx context.Context, a HarnessConfig, v *domain.Dispatc
 	done := payload{"status": "succeeded", "stage": "done", "output_md": summary}
 	if v.Role == "reviewer" {
 		verdict, body := parseReviewVerdict(summary)
-		if d.control.SubmitReview(ctx, v.ID, verdict, body, true) != nil {
+		if token != "" && v.PRNumber > 0 {
+			event := "APPROVED"
+			if verdict == "changes_requested" {
+				event = "REQUEST_CHANGES"
+			}
+			if api.CreatePullRequestReview(ctx, v.Owner, v.Repo, v.PRNumber, event, body) != nil {
+				return fail("Gitea review submission failed")
+			}
+		}
+		if d.control.SubmitReview(ctx, v.ID, verdict, body, token == "") != nil {
 			return fail("Review submission failed")
 		}
+		delete(done, "stage")
 		done["review_verdict"] = verdict
 		done["output_md"] = body
 	}

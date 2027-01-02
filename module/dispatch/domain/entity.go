@@ -55,24 +55,25 @@ type DispatchRun struct {
 	Tier           string     `json:"tier"`
 	Role           string     `json:"role"`
 
-	ID           int64      `json:"id"`
-	RepoID       int64      `json:"repo_id"`
-	Owner        string     `json:"owner"`
-	Repo         string     `json:"repo"`
-	Title        string     `json:"title"`
-	RunKey       string     `json:"run_key"`
-	Harness      string     `json:"harness"`
-	AgentName    string     `json:"agent_name"`
-	ModelName    string     `json:"model_name"`
-	Status       string     `json:"status"`
-	PromptMD     string     `json:"prompt_md"`
-	OutputMD     string     `json:"output_md"`
-	DurationMs   int64      `json:"duration_ms"`
-	StartedAt    time.Time  `json:"started_at"`
-	FinishedAt   *time.Time `json:"finished_at"`
-	IssueNumbers []int64    `json:"issue_numbers" gorm:"-"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID            int64      `json:"id"`
+	RepoID        int64      `json:"repo_id"`
+	Owner         string     `json:"owner"`
+	Repo          string     `json:"repo"`
+	Title         string     `json:"title"`
+	RunKey        string     `json:"run_key"`
+	Harness       string     `json:"harness"`
+	GiteaUsername string     `json:"gitea_username,omitempty"`
+	AgentName     string     `json:"agent_name"`
+	ModelName     string     `json:"model_name"`
+	Status        string     `json:"status"`
+	PromptMD      string     `json:"prompt_md"`
+	OutputMD      string     `json:"output_md"`
+	DurationMs    int64      `json:"duration_ms"`
+	StartedAt     time.Time  `json:"started_at"`
+	FinishedAt    *time.Time `json:"finished_at"`
+	IssueNumbers  []int64    `json:"issue_numbers" gorm:"-"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type CreateInput struct {
 	ReworkRound    int    `json:"rework_round"`

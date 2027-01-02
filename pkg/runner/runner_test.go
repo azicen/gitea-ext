@@ -78,7 +78,7 @@ func (f *fakeExecutor) CommitAndPush(context.Context, string, string, string, st
 	return true, nil
 }
 func TestDaemon(t *testing.T) {
-	for _, scenario := range []string{"create", "reuse", "arbiter", "reviewer"} {
+	for _, scenario := range []string{"create", "reuse", "arbiter", "reviewer", "bound"} {
 		t.Run(scenario, func(t *testing.T) {
 			token := rand.Text()
 			t.Setenv("RUNNER_TOKEN", token)
@@ -88,7 +88,18 @@ func TestDaemon(t *testing.T) {
 			if IsReadOnlyRole(scenario) {
 				role = scenario
 			}
-			var registered, claimed bool
+			t.Setenv("GITEA_TOKEN", "")
+			bound := scenario == "bound"
+			bot := rand.Text()
+			user := ""
+			var pr int
+			if bound {
+				role = "reviewer"
+				user = "bot"
+				pr = 9
+				t.Setenv("GITEA_TOKEN_BOT", bot)
+			}
+			var registered, claimed, posted bool
 			var posts, gets int
 			var patch, review payload
 			const branch = "agent/test/issue-8"
@@ -111,7 +122,7 @@ func TestDaemon(t *testing.T) {
 						t.Error("unexpected claim")
 					}
 					claimed = true
-					enc.Encode(payload{"id": 1, "agent_name": "worker", "harness": "test", "owner": "a", "repo": "b", "role": role, "issue_numbers": []int{8}})
+					enc.Encode(payload{"id": 1, "gitea_username": user, "pr_number": pr, "agent_name": "worker", "harness": "test", "owner": "a", "repo": "b", "role": role, "issue_numbers": []int{8}})
 				case "GET /repos/a/b":
 					enc.Encode(payload{"default_branch": "main"})
 				case "GET /repos/a/b/pulls":
@@ -129,7 +140,16 @@ func TestDaemon(t *testing.T) {
 					}
 					enc.Encode(payload{"number": 9, "html_url": "link"})
 				case "POST /dispatches/1/heartbeat":
+				case "POST /repos/a/b/pulls/9/reviews":
+					var body map[string]string
+					if r.Header.Get("Authorization") != "token "+bot || json.NewDecoder(r.Body).Decode(&body) != nil || body["event"] != "APPROVED" || body["body"] != "assessment" {
+						t.Error("invalid bot review")
+					}
+					posted = true
 				case "POST /dispatches/1/review":
+					if posted != bound {
+						t.Error("unexpected review order")
+					}
 					if r.URL.Path != "/api/v1/dispatches/1/review" || json.NewDecoder(r.Body).Decode(&review) != nil {
 						t.Error("bad review")
 					}
@@ -153,11 +173,11 @@ func TestDaemon(t *testing.T) {
 			if e != nil || !f.clean || patch["status"] != "succeeded" || patch["output_md"] != "assessment" {
 				t.Fatal(e, patch)
 			}
-			if role == "reviewer" && (review["verdict"] != "approved" || review["summary_md"] != "assessment" || review["post_gitea_review"] != true || patch["review_verdict"] != "approved") {
+			if role == "reviewer" && (review["verdict"] != "approved" || review["summary_md"] != "assessment" || review["post_gitea_review"] != !bound || patch["review_verdict"] != "approved") {
 				t.Fatal(review, patch)
 			}
 			if IsReadOnlyRole(role) {
-				if f.push || gets+posts != 0 || patch["stage"] != "done" {
+				if f.push || gets+posts != 0 || (role == "reviewer" && patch["stage"] != nil) || (role != "reviewer" && patch["stage"] != "done") {
 					t.Fatal("read only")
 				}
 				return
@@ -326,5 +346,24 @@ func TestHeartbeatConflictStopsExecution(t *testing.T) {
 	case <-f.started:
 	default:
 		t.Fatal("execution never started")
+	}
+}
+
+func TestAccountTokens(t *testing.T) {
+	c := Config{AccountTokenEnvs: map[string]string{"bot-x": "CUSTOM_SECRET"}}
+	h := HarnessConfig{GiteaTokenEnv: "HARNESS_SECRET"}
+	c.Harnesses = []HarnessConfig{h}
+	for _, k := range []string{"CUSTOM_SECRET", "GITEA_TOKEN_BOT_X", "HARNESS_SECRET", "GITEA_TOKEN"} {
+		t.Setenv(k, "")
+	}
+	for _, k := range []string{"GITEA_TOKEN", "HARNESS_SECRET", "GITEA_TOKEN_BOT_X", "CUSTOM_SECRET"} {
+		t.Setenv(k, k)
+		if resolveGiteaToken(c, h, "bot-x") != k {
+			t.Fatal(k)
+		}
+	}
+	c.GiteaTokenEnv = "GLOBAL_SECRET"
+	if got := filteredEnv([]string{"GLOBAL_SECRET=x", "GITEA_TOKEN_OTHER=x", "CUSTOM_SECRET=x", "HARNESS_SECRET=x", "SAFE=y"}, c.tokenEnvs()); len(got) != 1 || got[0] != "SAFE=y" {
+		t.Fatal("unexpected child environment")
 	}
 }

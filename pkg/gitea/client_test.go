@@ -185,7 +185,7 @@ func TestPullRequestQuality(t *testing.T) {
 	c := NewClient(srv.URL, "", "token")
 	ctx := t.Context()
 	p, e := c.GetPullRequest(ctx, "a", "b", 1)
-	if e != nil || p.Number != 1 || p.HeadSHA != "abc" || p.HeadRef != "topic" || p.BaseRef != "main" || !p.Mergeable || p.HTMLURL != "link" {
+	if e != nil || p.Number != 1 || p.HeadSHA != "abc" || p.HeadRef != "topic" || p.BaseRef != "main" || p.Mergeable == nil || !*p.Mergeable || p.HTMLURL != "link" {
 		t.Fatal(p, e)
 	}
 	status, e := c.GetCombinedCommitStatus(ctx, "a", "b", "abc")

@@ -7,6 +7,7 @@ import (
 
 type RepoConfig struct {
 	RepoID           int64     `json:"repo_id"`
+	RequireCI        bool      `json:"require_ci"`
 	AutoMerge        bool      `json:"auto_merge"`
 	MaxReworkRounds  int       `json:"max_rework_rounds"`
 	MergeStyle       string    `json:"merge_style"`

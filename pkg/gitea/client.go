@@ -47,15 +47,16 @@ type Milestone struct {
 
 // Issue represents a Gitea issue item returned by REST API v1.
 type Issue struct {
-	Body      string     `json:"body"`
-	ID        int64      `json:"id"`
-	Number    int64      `json:"number"`
-	Title     string     `json:"title"`
-	State     string     `json:"state"`
-	HTMLURL   string     `json:"html_url"`
-	Labels    []Label    `json:"labels"`
-	Milestone *Milestone `json:"milestone"`
-	UpdatedAt string     `json:"updated_at"`
+	PullRequest *PullRequest `json:"pull_request"`
+	Body        string       `json:"body"`
+	ID          int64        `json:"id"`
+	Number      int64        `json:"number"`
+	Title       string       `json:"title"`
+	State       string       `json:"state"`
+	HTMLURL     string       `json:"html_url"`
+	Labels      []Label      `json:"labels"`
+	Milestone   *Milestone   `json:"milestone"`
+	UpdatedAt   string       `json:"updated_at"`
 }
 
 // ProjectColumn represents a column of a Gitea repository project board.
@@ -546,7 +547,9 @@ type PullRequest struct {
 	State                     string
 	Head                      struct{ Ref, SHA string }
 	Base                      struct{ Ref string }
-	Merged, Mergeable         bool
+	Merged                    bool  `json:"merged"`
+	Draft                     bool  `json:"draft"`
+	Mergeable                 *bool `json:"mergeable"`
 	HeadRef, HeadSHA, BaseRef string
 	MergeCommitSHA            string `json:"merge_commit_sha"`
 }

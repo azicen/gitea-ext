@@ -67,7 +67,7 @@ func main() {
 		log.Fatal(err)
 	}
 	dagMod := dag.NewModule(giteaClient, repoMod.Service, cfg, authenticator)
-	repoMod.Service.SetOnSynced(func(owner, repo string) { dagMod.Service.InvalidateRepo(owner, repo) })
+
 	handler := server.NewHandler(cfg, staticFS)
 	repoMod.Controller.Register(handler)
 	dagMod.Controller.Register(handler)
@@ -113,6 +113,37 @@ func main() {
 	planningAuth := server.NewAuthenticator(giteaClient, false)
 	planningAuth.SetRunnerToken(cfg.RunnerToken)
 	registerPlanning(handler, planningAuth, giteaClient, repoMod.Service, dagMod.Service, rulingMod.Service, dispatchMod.Service)
+	runCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	repoMod.Service.SetOnSynced(func(owner, repo string) {
+		dagMod.Service.InvalidateRepo(owner, repo)
+		if cfg.GiteaToken != "" {
+			go func() {
+				if err := dispatchMod.Service.AutoScheduleRepo(runCtx, owner, repo); err != nil {
+					log.Printf("schedule: %v", err)
+				}
+			}()
+		}
+	})
+	if cfg.GiteaToken != "" {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			ticker := time.NewTicker(15 * time.Second)
+			defer ticker.Stop()
+			for {
+				if err := dispatchMod.Service.AutoTick(runCtx); err != nil {
+					log.Printf("automation: %v", err)
+				}
+				select {
+				case <-runCtx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+		defer func() { <-done }()
+	}
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,
@@ -127,8 +158,6 @@ func main() {
 		}
 	}()
 
-	runCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	if cfg.ReconcileInterval > 0 && cfg.GiteaToken != "" {
 		done := make(chan struct{})
 		go func() { defer close(done); repoMod.Reconciler.Run(runCtx) }()
