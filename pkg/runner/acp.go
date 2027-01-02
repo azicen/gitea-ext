@@ -26,11 +26,26 @@ type acpClient struct {
 	stderr   bytes.Buffer
 }
 
-type acpModel struct{ ModelID, ID, Name string }
+type acpModel struct {
+	ModelID string `json:"modelId"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+}
+type acpConfigOption struct {
+	ID       string `json:"id"`
+	Category string `json:"category"`
+	Options  []struct {
+		Value string `json:"value"`
+		Name  string `json:"name"`
+	} `json:"options"`
+}
 type acpSession struct {
-	SessionID       string
-	Models          struct{ AvailableModels []acpModel }
-	AvailableModels []acpModel
+	SessionID string `json:"sessionId"`
+	Models    struct {
+		AvailableModels []acpModel `json:"availableModels"`
+	} `json:"models"`
+	AvailableModels []acpModel        `json:"availableModels"`
+	ConfigOptions   []acpConfigOption `json:"configOptions"`
 }
 type acpError struct {
 	Code    int
@@ -74,7 +89,7 @@ func (c *acpClient) close() error {
 
 func (c *acpClient) session(dir string) (acpSession, error) {
 	var s acpSession
-	err := c.call(1, "initialize", acpObject{"protocolVersion": 1, "clientHarnesses": acpObject{}, "clientInfo": acpObject{"name": "gitea-ext-runner", "version": "0.1.0"}}, nil)
+	err := c.call(1, "initialize", acpObject{"protocolVersion": 1, "clientCapabilities": acpObject{}, "clientInfo": acpObject{"name": "gitea-ext-runner", "version": "0.1.0"}}, nil)
 	if err == nil {
 		err = c.call(2, "session/new", acpObject{"cwd": dir, "mcpServers": []string{}}, &s)
 	}
@@ -198,9 +213,33 @@ func RunACP(ctx context.Context, cmd, extraArgs, tokenEnvs []string, req TaskReq
 	}
 	var rpcErr *acpError
 	if err == nil && req.Model != "" {
-		err = c.call(3, "session/set_model", acpObject{"sessionId": s.SessionID, "modelId": req.Model}, nil)
-		if errors.As(err, &rpcErr) {
-			err = nil
+		setViaConfig := false
+		for _, opt := range s.ConfigOptions {
+			if opt.Category == "model" || opt.ID == "model" {
+				err = c.call(3, "session/set_config_option", acpObject{"sessionId": s.SessionID, "configId": opt.ID, "value": req.Model}, nil)
+				if errors.As(err, &rpcErr) {
+					err = nil
+				}
+				setViaConfig = true
+				break
+			}
+		}
+		if !setViaConfig {
+			err = c.call(3, "session/set_model", acpObject{"sessionId": s.SessionID, "modelId": req.Model}, nil)
+			if errors.As(err, &rpcErr) {
+				err = nil
+			}
+		}
+	}
+	if err == nil && req.Effort != "" {
+		for _, opt := range s.ConfigOptions {
+			if opt.Category == "thought_level" || opt.ID == "thought_level" || opt.ID == "reasoning_effort" {
+				err = c.call(5, "session/set_config_option", acpObject{"sessionId": s.SessionID, "configId": opt.ID, "value": req.Effort}, nil)
+				if errors.As(err, &rpcErr) {
+					err = nil
+				}
+				break
+			}
 		}
 	}
 	if err == nil {
@@ -224,28 +263,84 @@ func RunACP(ctx context.Context, cmd, extraArgs, tokenEnvs []string, req TaskReq
 }
 
 func discoverACPModels(cmd, extraArgs []string, tokenEnvs ...string) []string {
+	models, _, _ := discoverACPCapabilities(cmd, extraArgs, tokenEnvs...)
+	return models
+}
+
+func discoverACPCapabilities(cmd, extraArgs []string, tokenEnvs ...string) (models, efforts []string, modelEfforts map[string][]string) {
 	if len(cmd) == 0 {
-		return nil
+		return nil, nil, nil
 	}
 	if _, err := exec.LookPath(cmd[0]); err != nil {
-		return nil
+		return nil, nil, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	dir := os.TempDir()
 	c, err := startACP(ctx, cmd, extraArgs, tokenEnvs, dir, true)
 	if err != nil {
-		return nil
+		return nil, nil, nil
 	}
 	s, err := c.session(dir)
-	if c.close() != nil || err != nil || ctx.Err() != nil {
-		return nil
+	_ = c.close()
+	if err != nil || ctx.Err() != nil {
+		return nil, nil, nil
 	}
-	var models []string
-	for _, m := range append(s.Models.AvailableModels, s.AvailableModels...) {
-		if id := cmp.Or(m.ModelID, m.ID, m.Name); id != "" {
-			models = append(models, id)
+	return extractACPCapabilities(s)
+}
+
+func extractACPCapabilities(s acpSession) (models, efforts []string, modelEfforts map[string][]string) {
+	var configModels, configEfforts []string
+	for _, opt := range s.ConfigOptions {
+		switch {
+		case opt.Category == "model" || opt.ID == "model":
+			for _, o := range opt.Options {
+				if v := strings.TrimSpace(o.Value); v != "" {
+					configModels = append(configModels, v)
+				}
+			}
+		case opt.Category == "thought_level" || opt.ID == "thought_level" || opt.ID == "reasoning_effort":
+			for _, o := range opt.Options {
+				if v := strings.TrimSpace(o.Value); v != "" {
+					configEfforts = append(configEfforts, v)
+				}
+			}
 		}
 	}
-	return models
+	var availIDs []string
+	for _, m := range append(s.Models.AvailableModels, s.AvailableModels...) {
+		if id := strings.TrimSpace(cmp.Or(m.ModelID, m.ID, m.Name)); id != "" {
+			availIDs = append(availIDs, id)
+		}
+	}
+	efforts = uniqueOptions(configEfforts)
+	if len(configModels) > 0 {
+		models = uniqueOptions(configModels)
+		if len(efforts) > 0 && len(availIDs) > 0 {
+			effortSet := map[string]bool{}
+			for _, ef := range efforts {
+				effortSet[strings.ToLower(ef)] = true
+			}
+			for _, base := range models {
+				prefix := base + "-"
+				var matched []string
+				for _, full := range availIDs {
+					if strings.HasPrefix(full, prefix) {
+						suffix := strings.ToLower(strings.TrimPrefix(full, prefix))
+						if effortSet[suffix] {
+							matched = append(matched, suffix)
+						}
+					}
+				}
+				if len(matched) > 0 {
+					if modelEfforts == nil {
+						modelEfforts = map[string][]string{}
+					}
+					modelEfforts[base] = uniqueOptions(matched)
+				}
+			}
+		}
+		return models, efforts, modelEfforts
+	}
+	return uniqueOptions(availIDs), efforts, nil
 }

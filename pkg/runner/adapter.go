@@ -80,10 +80,18 @@ func DiscoverCapabilities(harness HarnessConfig) (models, efforts []string) {
 
 func discoverCapabilitiesDetailed(harness HarnessConfig, tokenEnvs []string) (models, efforts []string, modelEfforts map[string][]string) {
 	models = append([]string(nil), harness.AvailableModels...)
-	if harness.Adapter == "acp" {
-		models = append(models, discoverACPModels(harness.Command, harness.ExtraArgs, tokenEnvs...)...)
-	}
 	efforts = append([]string(nil), harness.AvailableEfforts...)
+	if harness.Adapter == "acp" {
+		acpModels, acpEfforts, acpModelEfforts := discoverACPCapabilities(harness.Command, harness.ExtraArgs, tokenEnvs...)
+		models = append(models, acpModels...)
+		efforts = append(efforts, acpEfforts...)
+		for m, levels := range acpModelEfforts {
+			if modelEfforts == nil {
+				modelEfforts = map[string][]string{}
+			}
+			modelEfforts[m] = uniqueOptions(append(modelEfforts[m], levels...))
+		}
+	}
 	for m, levels := range harness.ModelEfforts {
 		m = strings.TrimSpace(m)
 		if m == "" {
