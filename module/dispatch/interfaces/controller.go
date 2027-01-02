@@ -10,14 +10,17 @@ import (
 	"gitea-ext/pkg/server"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 type Controller struct {
 	repoweb.Resolver
-	userLister func(context.Context, string, string, gitea.AuthHeaders) ([]gitea.User, error)
-	s          *domain.Service
-	a          *server.Authenticator
+	validateToken func(context.Context, string) (gitea.User, error)
+	userLister    func(context.Context, string, string, gitea.AuthHeaders) ([]gitea.User, error)
+	s             *domain.Service
+	a             *server.Authenticator
 }
 
 func NewController(s *domain.Service, a *server.Authenticator) *Controller {
@@ -46,7 +49,11 @@ func (c *Controller) Register(h *server.Handler) {
 	mux.HandleFunc("PUT /api/v1/agents/{name}", c.saveAgent)
 	mux.HandleFunc("GET /api/v1/harnesses", c.harnesses)
 	mux.HandleFunc("DELETE /api/v1/agents/{name}", c.deleteAgent)
-	for _, base := range []string{"/api/v1/runners", "/api/v1/agents", "/api/v1/harnesses"} {
+	const tokens = "/api/v1/account-tokens"
+	mux.HandleFunc("GET "+tokens, c.accountTokens)
+	mux.HandleFunc("PUT "+tokens+"/{username}", c.accountTokens)
+	mux.HandleFunc("DELETE "+tokens+"/{username}", c.accountTokens)
+	for _, base := range []string{tokens, "/api/v1/runners", "/api/v1/agents", "/api/v1/harnesses"} {
 		h.Register(base, mux.ServeHTTP)
 		h.RegisterPrefix(base+"/", mux.ServeHTTP)
 	}
@@ -263,6 +270,7 @@ func (c *Controller) claim(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	item, err := c.s.ClaimDispatch(r.Context(), in)
 	if err == nil && item != nil && item.RepoID > 0 && !c.ResolveRequest(w, r, &item.RepoID, &item.Owner, &item.Repo) {
 		return
@@ -370,4 +378,69 @@ func (c *Controller) cancel(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := c.s.CancelDispatch(r.Context(), id)
 	respond(w, 200, run, err)
+}
+
+func (c *Controller) SetTokenValidator(validate func(context.Context, string) (gitea.User, error)) {
+	c.validateToken = validate
+}
+
+var accountName = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
+
+func (c *Controller) accountTokens(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if err := server.CheckSameOrigin(r); err != nil {
+			fail(w, 403, err)
+			return
+		}
+	}
+	if status, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	ctx := r.Context()
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		items, err := c.s.ListAccountTokens(ctx)
+		respond(w, 200, map[string]any{"items": items}, err)
+		return
+	}
+	user := r.PathValue("username")
+	if len(user) > 40 || !accountName.MatchString(user) {
+		fail(w, 400, errors.New("账号名无效"))
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if err := c.s.DeleteAccountToken(ctx, user); err != nil {
+			respond(w, 0, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	var in struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	token := strings.TrimSpace(in.Token)
+	if token == "" {
+		fail(w, 400, errors.New("令牌不能为空"))
+		return
+	}
+	if c.validateToken != nil {
+		u, err := c.validateToken(ctx, token)
+		if err != nil {
+			fail(w, 400, errors.New("令牌无效或已过期"))
+			return
+		}
+		if u.Username == "" {
+			u.Username = u.Login
+		}
+		if !strings.EqualFold(u.Username, user) {
+			fail(w, 400, errors.New("该令牌属于 @"+u.Username+"，与账号 @"+user+" 不匹配"))
+			return
+		}
+	}
+	item, err := c.s.UpsertAccountToken(ctx, user, token)
+	respond(w, 200, map[string]any{"item": item}, err)
 }

@@ -358,7 +358,14 @@ func TestAccountTokens(t *testing.T) {
 	}
 	for _, k := range []string{"GITEA_TOKEN", "HARNESS_SECRET", "GITEA_TOKEN_BOT_X", "CUSTOM_SECRET"} {
 		t.Setenv(k, k)
-		if resolveGiteaToken(c, h, "bot-x") != k {
+		want := k
+		if k == "GITEA_TOKEN" || k == "HARNESS_SECRET" {
+			want = "managed"
+		}
+		if resolveGiteaToken(c, h, "bot-x", "managed") != want {
+			t.Fatal("wrong token priority", k)
+		}
+		if resolveGiteaToken(c, h, "bot-x", "") != k {
 			t.Fatal(k)
 		}
 	}

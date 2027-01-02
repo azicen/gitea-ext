@@ -135,3 +135,45 @@ func TestListHarnessOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountTokens(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	repo := infras.NewRepository(db)
+	c := interfaces.NewController(domain.NewService(repo), server.NewAuthenticator(identity{admin: true}, false))
+	c.SetTokenValidator(func(_ context.Context, token string) (gitea.User, error) {
+		switch token {
+		case "sample":
+			return gitea.User{Username: "Bot"}, nil
+		case "wrong":
+			return gitea.User{Username: "other"}, nil
+		}
+		return gitea.User{}, context.Canceled
+	})
+	h := server.NewHandler(config.Config{}, nil)
+	c.Register(h)
+	check := func(method, suffix, token string, status int, want string) {
+		t.Helper()
+		r := httptest.NewRequest(method, "/api/v1/account-tokens"+suffix, strings.NewReader(`{"token":"`+token+`"}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status || !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), "sample") {
+			t.Fatalf("unexpected %s response %d", method, w.Code)
+		}
+	}
+	check("PUT", "/bot", "sample", 200, `"username":"bot"`)
+	check("PUT", "/bot", "expired", 400, "令牌无效或已过期")
+	check("PUT", "/bot", "wrong", 400, "该令牌属于 @other，与账号 @bot 不匹配")
+	check("GET", "", "", 200, "updated_at")
+	if value, e := repo.GetAccountToken(t.Context(), "BOT"); e != nil || value != "sample" {
+		t.Fatal("unexpected token after rejection")
+	}
+	check("DELETE", "/bot", "", 204, "")
+	if value, e := repo.GetAccountToken(t.Context(), "bot"); e != nil || value != "" {
+		t.Fatal("delete failed")
+	}
+}

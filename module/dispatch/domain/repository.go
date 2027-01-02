@@ -6,6 +6,10 @@ import (
 )
 
 type Repository interface {
+	ListAccountTokens(context.Context) ([]AccountTokenSummary, error)
+	UpsertAccountToken(context.Context, string, string) (AccountTokenSummary, error)
+	DeleteAccountToken(context.Context, string) error
+	GetAccountToken(context.Context, string) (string, error)
 	Transaction(context.Context, func(Repository) error) error
 	RegisterRunner(context.Context, string, []RunnerHarness) error
 	HeartbeatRunner(context.Context, string) error

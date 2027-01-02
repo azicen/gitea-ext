@@ -2,6 +2,7 @@ import {formatTier,formatRole,type PageProps} from "../shared";
 import {useEffect,useState,type FormEvent} from "react";
 import {OverlayPortal} from "../../components/OverlayPortal";
 import {ApiError} from "../../api/client";
+import {fetchAccountTokens,saveAccountToken,deleteAccountToken} from "../../api/dispatch";
 import {cancelDispatch,fetchGiteaUsers,type GiteaUser,fetchRunners,fetchHarnesses,deleteAgent,type HarnessInfo,fetchAgents,saveAgent,listDispatches,type AgentRunner,type Agent,type DispatchRun} from "../../api/dispatch";
 
 const ALL_ROLES = ["executor","arbiter","reviewer","planner"] as const;
@@ -31,7 +32,7 @@ function Choice({name,current="",options=[],onChange}:{onChange?:(value:string)=
   </select>;
 }
 
-function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;users:GiteaUser[]}) {
+function Settings({agent,users,harnesses,configured}:{configured?:Set<string>;harnesses:HarnessInfo[];agent?:Agent;users:GiteaUser[]}) {
   const [name,setName]=useState("");
   const [harness,setHarness]=useState(agent?.harness??"");
   const [model,setModel]=useState(agent?.model??"");
@@ -49,7 +50,10 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
         <option value="">未绑定</option>
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
         {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.type==="Bot"?"（机器人）":u.full_name?`（${u.full_name}）`:""}</option>)}
-      </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}/>}</label>
+      </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}/>}
+        {account.trim() && configured && !configured.has(account.trim().toLowerCase()) &&
+          <small className="muted">该账号尚未配置令牌，请在「账号令牌」中配置</small>}
+      </label>
       <label><span>Harness</span><Choice name="harness" current={harness} options={harnesses.map(h=>h.name)} onChange={value=>{
         const nextHarness=harnesses.find(h=>h.name===value);
         setHarness(value);
@@ -92,6 +96,21 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
 
 export function RunnersPage({owner,repo}:PageProps) {
   const [users,setUsers]=useState<GiteaUser[]>([]);
+  const [tokensOpen,setTokensOpen]=useState(false);
+  const [configured,setConfigured]=useState<Set<string>>();
+  const [tokenError,setTokenError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    fetchAccountTokens().then(items=>{
+      if(active){setConfigured(new Set(items.map(i=>i.username.toLowerCase())));setTokenError("")}
+    }).catch(e=>{
+      if(active){
+        setConfigured(undefined);
+        setTokenError(e instanceof ApiError && e.status===403?"管理令牌需要站点管理员权限":"读取令牌状态失败");
+      }
+    });
+    return ()=>{active=false};
+  },[tokensOpen]);
   const [modal,setModal]=useState<{mode:"create"} | {mode:"edit";agent:Agent} | null>(null);
   const [drawerRunnerId,setDrawerRunnerId]=useState<string | null>(null);
   useEffect(()=>{
@@ -212,7 +231,10 @@ export function RunnersPage({owner,repo}:PageProps) {
           <h3>智能体配置</h3>
           <span className="muted">共 {data?.agents.length??0} 个</span>
         </div>
-        <button type="button" className="primary" disabled={!data} onClick={()=>setModal({mode:"create"})}>+ 新增智能体</button>
+        <div className="token-actions">
+          <button type="button" onClick={()=>setTokensOpen(true)}>账号令牌</button>
+          <button type="button" className="primary" disabled={!data} onClick={()=>setModal({mode:"create"})}>+ 新增智能体</button>
+        </div>
       </div>
       {data?.agents.length===0 && <p className="muted">暂无智能体，点击右上角「+ 新增智能体」进行配置。</p>}
       <div className="agent-list">
@@ -228,6 +250,7 @@ export function RunnersPage({owner,repo}:PageProps) {
             </div>
           </div>
           <div className="agent-card-badges">
+            {configured && s.gitea_username && !configured.has(s.gitea_username.toLowerCase()) && <span className="chip token-missing">未配令牌</span>}
             {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
             <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
             <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
@@ -301,6 +324,8 @@ export function RunnersPage({owner,repo}:PageProps) {
         </div>
       </aside>
     </div></OverlayPortal>}
+    {tokensOpen && <AccountTokens users={users} agents={data?.agents??[]} configured={configured}
+      error={tokenError} onChange={setConfigured} close={()=>setTokensOpen(false)}/>}
     {modal && <OverlayPortal><div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setModal(null)}}>
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-label={modal.mode==="create"?"新增智能体":"编辑智能体"}>
         <div className="modal-head">
@@ -309,7 +334,7 @@ export function RunnersPage({owner,repo}:PageProps) {
         </div>
         <form className="modal-body" key={modal.mode==="create"?"create":modal.agent.name+":"+modal.agent.updated_at}
           onSubmit={e=>submit(e,modal.mode==="edit"?modal.agent:undefined)}>
-          <Settings harnesses={data?.harnesses??[]} users={users} agent={modal.mode==="edit"?modal.agent:undefined}/>
+          <Settings configured={configured} harnesses={data?.harnesses??[]} users={users} agent={modal.mode==="edit"?modal.agent:undefined}/>
           <div className="modal-foot">
             <button type="button" disabled={saving} onClick={()=>setModal(null)}>取消</button>
             <button className="primary" disabled={saving}>{modal.mode==="create"?"新增智能体":"保存配置"}</button>
@@ -318,4 +343,80 @@ export function RunnersPage({owner,repo}:PageProps) {
       </div>
     </div></OverlayPortal>}
   </>;
+}
+
+function AccountTokens({users,agents,configured,error,onChange,close}:{
+  users:GiteaUser[]; agents:Agent[]; configured?:Set<string>; error:string;
+  onChange:(next:Set<string>)=>void; close:()=>void;
+}) {
+  const [editing,setEditing]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [failure,setFailure]=useState({user:"",message:""});
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape" && !busy)close()};
+    window.addEventListener("keydown",key);
+    return ()=>window.removeEventListener("keydown",key);
+  },[busy,close]);
+
+  const bots=new Set(users.filter(u=>u.type==="Bot").map(u=>u.username.toLowerCase()));
+  const names=new Map<string,string>();
+  for(const raw of [...(configured??[]),...agents.map(a=>a.gitea_username),...users.map(u=>u.username)]){
+    if(raw?.trim())names.set(raw.trim().toLowerCase(),raw.trim());
+  }
+  const accounts=[...names].sort(([a],[b])=>Number(bots.has(b))-Number(bots.has(a)) || a.localeCompare(b));
+  function edit(user:string){
+    setEditing(user);
+    setFailure({user:"",message:""});
+  }
+  async function update(user:string,token?:string){
+    if(!configured || busy)return;
+    setBusy(true);
+    try{
+      const next=new Set(configured);
+      if(token===undefined){
+        await deleteAccountToken(user);
+        next.delete(user);
+      }else{
+        const {item}=await saveAccountToken(user,token);
+        next.add(item.username);
+      }
+      onChange(next);
+      edit("");
+    }catch(e){
+      setFailure({user,message:e instanceof ApiError?e.message:"操作失败，请重试"});
+    }finally{setBusy(false)}
+  }
+  return <OverlayPortal><div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !busy)close()}}>
+    <div className="modal-dialog" role="dialog" aria-modal="true" aria-label="Gitea 账号令牌">
+      <div className="modal-head">
+        <h3>Gitea 账号令牌</h3>
+          <button type="button" className="modal-close" aria-label="关闭" disabled={busy} onClick={close}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      {!configured ? <div className="modal-body muted">{error || "正在加载…"}</div> :
+        accounts.length===0 ? <div className="modal-body muted">暂无可用账号</div> :
+        accounts.map(([user,name])=>{
+          const ready=configured.has(user);
+          return <div className="token-row" key={user}>
+            <div className="token-actions">
+              <strong>@{name}</strong>
+              {bots.has(user) && <span className="chip">机器人</span>}
+              <span className={"chip "+(ready?"succeeded":"offline")}>{ready?"已配置":"未配置"}</span>
+              {editing!==user && <div className="token-actions token-buttons">
+                <button disabled={busy} onClick={()=>edit(user)}>{ready?"更换":"配置令牌"}</button>
+                {ready && <button disabled={busy} onClick={()=>update(user)}>清除</button>}
+              </div>}
+            </div>
+            {editing===user && <form className="token-actions" onSubmit={e=>{
+              e.preventDefault();
+              update(user,String(new FormData(e.currentTarget).get("token")??""));
+            }}>
+              <input autoFocus required disabled={busy} type="password" name="token" autoComplete="new-password" aria-label={name+" 的访问令牌"} placeholder="粘贴访问令牌"/>
+              <button className="primary" disabled={busy}>校验并保存</button>
+              <button type="button" disabled={busy} onClick={()=>edit("")}>取消</button>
+            </form>}
+            {failure.user===user && <small role="alert">{failure.message}</small>}
+          </div>
+        })}
+    </div>
+  </div></OverlayPortal>;
 }

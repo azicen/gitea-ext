@@ -38,6 +38,13 @@ export type AgentRunner = {
 };
 export const fetchRunners=()=>list<AgentRunner>("api/v1/runners",{});
 export const fetchAgents=()=>list<Agent>("api/v1/agents",{});
+export type AccountTokenSummary={username:string;updated_at:string};
+const tokenPath="api/v1/account-tokens";
+export const fetchAccountTokens=()=>list<AccountTokenSummary>(tokenPath,{});
+export const saveAccountToken=(username:string,token:string)=>
+  write<{item:AccountTokenSummary}>(tokenPath+"/"+encodeURIComponent(username),{token},"PUT");
+export const deleteAccountToken=(username:string)=>
+  apiRequest<void>(tokenPath+"/"+encodeURIComponent(username),{method:"DELETE"});
 export const saveAgent=(name:string,patch:Partial<Pick<Agent,
   "harness"|"gitea_username"|"tiers"|"roles"|"max_concurrency"|"enabled"|"model"|"effort"|"priority">>)=>
   write<Agent>("api/v1/agents/"+encodeURIComponent(name),patch,"PUT");

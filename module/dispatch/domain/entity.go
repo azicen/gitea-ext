@@ -39,7 +39,13 @@ type UpdateInput struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
+type AccountTokenSummary struct {
+	Username  string    `json:"username"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type DispatchRun struct {
+	GiteaToken     string     `json:"gitea_token,omitempty" gorm:"-"`
 	ReworkRound    int        `json:"rework_round"`
 	PreferredAgent string     `json:"preferred_agent"`
 	ExcludeAgent   string     `json:"exclude_agent"`

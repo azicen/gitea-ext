@@ -71,12 +71,22 @@ func (l *LocalProcessExecutor) git(ctx context.Context, dir, token string, args 
 		cmd.Env = append(cmd.Env, "GIT_EDITOR="+editor)
 	}
 	if token != "" {
-		key := "http.extraHeader"
+		// Keep credentials out of arguments and inherited environment variables.
+		f, err := os.CreateTemp("", "git-auth-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(f.Name())
+		section := "http"
 		if l.GiteaBaseURL != "" {
-			key = "http." + strings.TrimRight(l.GiteaBaseURL, "/") + "/.extraHeader"
+			section += fmt.Sprintf(" %q", strings.TrimRight(l.GiteaBaseURL, "/")+"/")
 		}
 		auth := base64.StdEncoding.EncodeToString([]byte("oauth2:" + token))
-		cmd.Env = append(cmd.Env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0="+key, "GIT_CONFIG_VALUE_0=Authorization: Basic "+auth)
+		_, err = fmt.Fprintf(f, "[%s]\nextraHeader = Authorization: Basic %s\n", section, auth)
+		if closeErr := f.Close(); err != nil || closeErr != nil {
+			return "", errors.New("cannot prepare git credentials")
+		}
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=include.path", "GIT_CONFIG_VALUE_0="+filepath.ToSlash(f.Name()))
 	}
 	b, e := cmd.Output()
 	if e != nil {

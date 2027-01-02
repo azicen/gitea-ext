@@ -189,3 +189,13 @@ func uniqueOptions(values []string) []string {
 	}
 	return out
 }
+
+func (s *Service) ListAccountTokens(ctx context.Context) ([]AccountTokenSummary, error) {
+	return s.repo.ListAccountTokens(ctx)
+}
+func (s *Service) UpsertAccountToken(ctx context.Context, user, token string) (AccountTokenSummary, error) {
+	return s.repo.UpsertAccountToken(ctx, user, token)
+}
+func (s *Service) DeleteAccountToken(ctx context.Context, user string) error {
+	return s.repo.DeleteAccountToken(ctx, user)
+}

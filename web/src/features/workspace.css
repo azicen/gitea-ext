@@ -145,3 +145,11 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .agent-overview-roles { display:flex; flex-wrap:nowrap; align-items:center; gap:4px; overflow:hidden }
 .ws .agent-overview-status { text-align:right }
 @media(max-width:960px) { .ws .agent-overview-row { grid-template-columns:1fr auto } }
+
+.ws .token-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.ws .token-buttons { margin-left:auto }
+.ws .token-row { display:grid; gap:10px; padding:14px 18px; overflow-wrap:anywhere }
+.ws .token-row + .token-row { border-top:1px solid var(--border) }
+.ws .token-row input { flex:1 1 180px; min-width:0 }
+.ws .token-row [role=alert] { color:var(--danger,#c24136) }
+.ws .chip.token-missing { background:#f5b94224; color:light-dark(#95630d,#efc575) }

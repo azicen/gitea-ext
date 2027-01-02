@@ -797,3 +797,17 @@ func (c *Client) UpdateIssue(ctx context.Context, o, r string, n int64, in Issue
 func (c *Client) AddIssueDependency(ctx context.Context, o, r string, n, dep int64, a AuthHeaders) error {
 	return c.AddDependency(ctx, o, r, n, dep, a)
 }
+
+func (c *Client) GetUserByToken(ctx context.Context, token string) (User, error) {
+	var u User
+	if strings.TrimSpace(token) == "" || c.doJSON(ctx, http.MethodGet, "/api/v1/user", AuthHeaders{Authorization: "token " + token}, nil, &u) != nil {
+		return User{}, fmt.Errorf("token verification failed")
+	}
+	if u.Username == "" {
+		u.Username = u.Login
+	}
+	if u.Username == "" {
+		return User{}, fmt.Errorf("missing account name")
+	}
+	return u, nil
+}

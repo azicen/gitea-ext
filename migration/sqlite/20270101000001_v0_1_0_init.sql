@@ -122,7 +122,14 @@ CREATE TABLE IF NOT EXISTS agents (
     updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS gitea_account_tokens (
+    username text PRIMARY KEY,
+    token text NOT NULL,
+    updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- +goose Down
+DROP TABLE IF EXISTS gitea_account_tokens;
 DROP TABLE IF EXISTS agents;
 DROP TABLE IF EXISTS agent_runners;
 DROP TABLE IF EXISTS dispatch_issues;

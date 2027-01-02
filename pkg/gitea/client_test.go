@@ -216,3 +216,22 @@ func TestGetRepoByID(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestGetUserByToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v1/user" || r.Header.Get("Authorization") != "token supplied" {
+			w.WriteHeader(401)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"login": "bot"})
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL, "", "static")
+	user, err := client.GetUserByToken(t.Context(), "supplied")
+	if err != nil || user.Username != "bot" || client.token != "static" {
+		t.Fatal("unexpected authentication result")
+	}
+	if _, err := client.GetUserByToken(t.Context(), "invalid"); err == nil {
+		t.Fatal("expected rejection")
+	}
+}

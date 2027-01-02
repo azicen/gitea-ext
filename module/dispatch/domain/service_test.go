@@ -357,8 +357,12 @@ func TestSharedHarnessReview(t *testing.T) {
 	if err := s.RegisterRunner(ctx, "runner", []domain.RunnerHarness{{Name: "cli", Adapter: "command", MaxConcurrency: 3}}); err != nil {
 		t.Fatal(err)
 	}
+	repo := infras.NewRepository(db)
+	if _, err := repo.UpsertAccountToken(ctx, " Bot ", "sample"); err != nil {
+		t.Fatal(err)
+	}
 	for i, name := range []string{"first", "second"} {
-		a := domain.Agent{Name: name, Harness: "cli", Enabled: true, Roles: []string{"reviewer"}, Tiers: []string{"hard"}, Priority: i, MaxConcurrency: 1, Model: "base", Effort: "low"}
+		a := domain.Agent{Name: name, GiteaUsername: "Bot", Harness: "cli", Enabled: true, Roles: []string{"reviewer"}, Tiers: []string{"hard"}, Priority: i, MaxConcurrency: 1, Model: "base", Effort: "low"}
 		if err := s.UpsertAgent(ctx, a); err != nil {
 			t.Fatal(err)
 		}
@@ -375,6 +379,22 @@ func TestSharedHarnessReview(t *testing.T) {
 	got, err := s.ClaimDispatch(ctx, domain.ClaimInput{RunnerID: "runner", Harnesses: []string{"cli"}})
 	if err != nil || got == nil || got.ID != run.ID || got.AgentName != "first" || got.ModelName != "override" || got.Effort != "high" {
 		t.Fatal(got, err)
+	}
+	if got.GiteaToken != "sample" {
+		t.Fatal("missing claim credential")
+	}
+	single, err := s.Get(ctx, got.ID)
+	if err != nil || single.GiteaToken != "" {
+		t.Fatal("unexpected get result", err)
+	}
+	rows, err := s.List(ctx, domain.ListFilter{Owner: in.Owner, Repo: in.Repo})
+	if err != nil || len(rows) == 0 {
+		t.Fatal("missing dispatch", err)
+	}
+	for _, row := range rows {
+		if row.GiteaToken != "" {
+			t.Fatal("credential in list")
+		}
 	}
 	h, err := s.ListHarnesses(ctx)
 	if err != nil || len(h) != 1 || h[0].Occupied != 1 || h[0].Free != 2 {

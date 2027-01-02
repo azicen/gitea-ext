@@ -40,10 +40,15 @@ INSERT INTO dispatch_runs(repo_id,owner,repo,title,started_at,created_at,updated
 INSERT INTO dispatch_issues VALUES(1,1);
 INSERT INTO agent_runners(runner_id,harnesses_json,last_heartbeat_at,created_at,updated_at) VALUES('r1','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
 INSERT INTO agents(name,gitea_username,harness) VALUES('gpt','gpt','codex');
+INSERT INTO gitea_account_tokens(username,token) VALUES('bot','sample');
 DELETE FROM rulings;
 DELETE FROM dispatch_runs;`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var value string
+	if err := db.QueryRow("SELECT token FROM gitea_account_tokens WHERE username='bot' AND updated_at IS NOT NULL").Scan(&value); err != nil || value != "sample" {
+		t.Fatal("account token round trip failed", err)
 	}
 	for _, table := range []string{"ruling_issues", "ruling_amendments", "dispatch_issues"} {
 		var count int

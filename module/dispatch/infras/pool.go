@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"gitea-ext/module/dispatch/domain"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"strings"
 	"time"
 )
 
@@ -145,7 +147,11 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 			return err
 		}
 		var e error
-		item, e = NewRepository(tx).Get(ctx, pick.ID)
+		repo := NewRepository(tx)
+		item, e = repo.Get(ctx, pick.ID)
+		if e == nil && item.GiteaUsername != "" {
+			item.GiteaToken, e = repo.GetAccountToken(ctx, item.GiteaUsername)
+		}
 		return e
 	})
 	if err != nil {
@@ -191,4 +197,26 @@ func (r *Repository) ListHarnesses(ctx context.Context) ([]domain.HarnessInfo, e
 		counts[v.Harness] = v.Occupied
 	}
 	return domain.AggregateHarnesses(runners, counts), nil
+}
+
+func accountKey(user string) string { return strings.ToLower(strings.TrimSpace(user)) }
+func (r *Repository) ListAccountTokens(ctx context.Context) ([]domain.AccountTokenSummary, error) {
+	items := []domain.AccountTokenSummary{}
+	err := r.db.WithContext(ctx).Table("gitea_account_tokens").Select("username, updated_at").Order("username").Find(&items).Error
+	return items, err
+}
+func (r *Repository) UpsertAccountToken(ctx context.Context, user, token string) (domain.AccountTokenSummary, error) {
+	item := domain.AccountTokenSummary{Username: accountKey(user), UpdatedAt: time.Now().UTC()}
+	db := r.db.WithContext(ctx).Session(&gorm.Session{Logger: logger.Discard})
+	err := db.Exec(`INSERT INTO gitea_account_tokens(username,token,updated_at) VALUES(?,?,?)
+ON CONFLICT(username) DO UPDATE SET token=excluded.token,updated_at=excluded.updated_at`, item.Username, token, item.UpdatedAt).Error
+	return item, err
+}
+func (r *Repository) DeleteAccountToken(ctx context.Context, user string) error {
+	return r.db.WithContext(ctx).Exec("DELETE FROM gitea_account_tokens WHERE username=?", accountKey(user)).Error
+}
+func (r *Repository) GetAccountToken(ctx context.Context, user string) (string, error) {
+	var row struct{ Token string }
+	err := r.db.WithContext(ctx).Raw("SELECT token FROM gitea_account_tokens WHERE username=?", accountKey(user)).Scan(&row).Error
+	return row.Token, err
 }

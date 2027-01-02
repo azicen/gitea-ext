@@ -120,7 +120,7 @@ var invalidEnvChar = regexp.MustCompile(`[^A-Z0-9]`)
 func sanitizeEnvKey(user string) string {
 	return invalidEnvChar.ReplaceAllString(strings.ToUpper(user), "_")
 }
-func resolveGiteaToken(c Config, h HarnessConfig, user string) string {
+func resolveGiteaToken(c Config, h HarnessConfig, user, managed string) string {
 	if user != "" {
 		if token := os.Getenv(c.AccountTokenEnvs[user]); token != "" {
 			return token
@@ -128,6 +128,9 @@ func resolveGiteaToken(c Config, h HarnessConfig, user string) string {
 		if token := os.Getenv("GITEA_TOKEN_" + sanitizeEnvKey(user)); token != "" {
 			return token
 		}
+	}
+	if managed != "" {
+		return managed
 	}
 	if token := os.Getenv(h.GiteaTokenEnv); token != "" {
 		return token
