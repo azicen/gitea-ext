@@ -357,6 +357,8 @@
       iframe.style.width = "100%";
       iframe.style.height = "100%";
       iframe.style.border = "0";
+      iframe.style.background = "transparent";
+      iframe.setAttribute("allowtransparency", "true");
       iframe.setAttribute("scrolling", "no");
       iframe.setAttribute("title", "调度台");
       box.appendChild(iframe);
