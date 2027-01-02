@@ -64,7 +64,8 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .muted { color:var(--text-muted); font-size:13px }
 .ws .runners-head,.ws .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px }
 .ws .runners-head h3,.ws .section-head h3 { margin:0 }
-.ws .runner-list,.ws .agent-list { display:grid; gap:12px }
+.ws .runner-list { display:grid; gap:12px }
+.ws .agent-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr)); gap:12px }
 .ws .runner-card { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:8px }
 .ws .runner-card-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
 .ws .runner-caps { display:flex; flex-wrap:wrap; gap:6px }
@@ -96,7 +97,7 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .agent-card-actions { display:flex; align-items:center; gap:10px }
 .ws .switch-inline { display:inline-flex; align-items:center; gap:6px; cursor:pointer; margin:0 }
 .ws .switch-inline input { margin:0 }
-.ws .agent-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:10px; padding-top:10px; border-top:1px solid var(--border) }
+.ws .agent-meta { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 14px; padding-top:10px; border-top:1px solid var(--border) }
 .ws .agent-meta-item { display:grid; gap:2px; min-width:0 }
 .ws .agent-meta-item small { font-size:12px; color:var(--text-muted) }
 .ws .agent-meta-item span { font-size:13.5px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
