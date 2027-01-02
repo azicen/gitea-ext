@@ -30,41 +30,56 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
   return <>
     {notice}
     {data && <>
-      <section className="settings">
-        <div className="section-head">
-          <div>
-            <h3>{owner}/{repo} · <span className={"chip "+(data.enabled?"succeeded":"offline")}>{data.enabled?"已启用":"未启用"}</span></h3>
-            <span className="muted">更改任意配置项后自动保存</span>
-          </div>
+      <div className="runners-head">
+        <div className="runner-card-top">
+          <h3>{owner}/{repo}</h3>
+          <span className={"chip "+(data.enabled?"succeeded":"offline")}>{data.enabled?"已启用":"未启用"}</span>
+        </div>
+        <div className="runner-card-top">
+          {message && <span className="chip running" role="status">{message}</span>}
           <button disabled={busy || !data.enabled || !data.config.enable_label_guard} onClick={()=>change()}>立即修复标签</button>
         </div>
-        {switches.map(([key,label])=><label className="line" key={key}>{label}
-          <input type="checkbox" role="switch" disabled={busy} checked={data.config[key]}
-            onChange={e=>change({...data.config,[key]:e.target.checked})}/></label>)}
-      </section>
-      <section className="settings">
-        <h3>自动化与合并策略</h3>
-        <label className="line">暂停自动派发（不影响查看页面）
-          <input type="checkbox" role="switch" disabled={busy} checked={!!data.config.paused}
-            onChange={e=>change({...data.config,paused:e.target.checked})}/></label>
-        <label className="line">启用自动合并（CI 与审查通过后）
-          <input type="checkbox" role="switch" disabled={busy} checked={data.config.auto_merge}
-            onChange={e=>change({...data.config,auto_merge:e.target.checked})}/></label>
-        <label className="line">最大自动返工轮数
-          <input type="number" min={1} max={10} required disabled={busy} key={version} style={{width:96,textAlign:"center"}}
-            defaultValue={data.config.max_rework_rounds} onBlur={e=>{
-              const input=e.currentTarget;
-              if(!input.validity.valid) input.value=String(data.config.max_rework_rounds);
-              else if(input.valueAsNumber!==data.config.max_rework_rounds) change({...data.config,max_rework_rounds:input.valueAsNumber});
-            }}/></label>
-        <label className="line">合并方式
-          <select disabled={busy} value={data.config.merge_style} style={{width:240}}
-            onChange={e=>change({...data.config,merge_style:e.target.value as Settings["merge_style"]})}>
-            <option value="squash">Squash 合并（1 任务 1 提交）</option>
-            <option value="merge">普通合并</option><option value="rebase">Rebase 合并</option>
-          </select></label>
-      </section>
+      </div>
+      <div className="pair">
+        <section>
+          <h3>功能开关</h3>
+          {switches.map(([key,label])=><label className="line" key={key}>{label}
+            <input type="checkbox" role="switch" disabled={busy} checked={data.config[key]}
+              onChange={e=>change({...data.config,[key]:e.target.checked})}/></label>)}
+        </section>
+        <section>
+          <h3>自动化与合并</h3>
+          <label className="line">暂停自动派发
+            <input type="checkbox" role="switch" disabled={busy} checked={!!data.config.paused}
+              onChange={e=>change({...data.config,paused:e.target.checked})}/></label>
+          <label className="line">自动合并
+            <input type="checkbox" role="switch" disabled={busy} checked={data.config.auto_merge}
+              onChange={e=>change({...data.config,auto_merge:e.target.checked})}/></label>
+          <div className="line">
+            <span>最大返工轮数</span>
+            <span className="stepper" style={{width:112}}>
+              <button type="button" aria-label="减少轮数" disabled={busy || data.config.max_rework_rounds<=1}
+                onClick={()=>change({...data.config,max_rework_rounds:Math.max(1,data.config.max_rework_rounds-1)})}>−</button>
+              <input aria-label="最大返工轮数" type="number" min={1} max={10} required disabled={busy} key={version}
+                defaultValue={data.config.max_rework_rounds} onBlur={e=>{
+                  const input=e.currentTarget;
+                  if(!input.validity.valid) input.value=String(data.config.max_rework_rounds);
+                  else if(input.valueAsNumber!==data.config.max_rework_rounds) change({...data.config,max_rework_rounds:input.valueAsNumber});
+                }}/>
+              <button type="button" aria-label="增加轮数" disabled={busy || data.config.max_rework_rounds>=10}
+                onClick={()=>change({...data.config,max_rework_rounds:Math.min(10,data.config.max_rework_rounds+1)})}>+</button>
+            </span>
+          </div>
+          <label className="line">合并方式
+            <select disabled={busy} value={data.config.merge_style} style={{width:160}}
+              onChange={e=>change({...data.config,merge_style:e.target.value as Settings["merge_style"]})}>
+              <option value="squash">Squash 合并</option>
+              <option value="merge">普通合并</option>
+              <option value="rebase">Rebase 合并</option>
+            </select></label>
+        </section>
+      </div>
     </>}
-    {message && <p className="muted" role="status">{message}</p>}{!!error && <Failure error={error}/>}
+    {!!error && <Failure error={error}/>}
   </>;
 }

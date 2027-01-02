@@ -49,7 +49,6 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws textarea { min-height:90px; resize:vertical }
 .ws pre { white-space:pre-wrap; padding:12px; background:var(--surface-alt); border-radius:6px; font:inherit }
 .ws [role=alert] { color:var(--blocked) }
-.ws .settings { max-width:640px; margin:auto }
 .ws [role=switch] { appearance:none; width:36px; padding:3px; border-radius:20px; background:var(--todo); cursor:pointer }
 .ws [role=switch]::before { display:block; content:""; width:14px; height:14px; background:white; border-radius:50% }
 .ws [role=switch]:checked { background:#1a7f37 }
