@@ -107,6 +107,9 @@ func main() {
 	dispatchMod.Service.ConfigureQuality(repoMod.Service, giteaClient)
 	dispatchMod.Controller.SetUserLister(giteaClient.ListUsersForRepo)
 	dispatchMod.Controller.Register(handler)
+	planningAuth := server.NewAuthenticator(giteaClient, false)
+	planningAuth.SetRunnerToken(cfg.RunnerToken)
+	registerPlanning(handler, planningAuth, giteaClient, repoMod.Service, dagMod.Service, rulingMod.Service, dispatchMod.Service)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,

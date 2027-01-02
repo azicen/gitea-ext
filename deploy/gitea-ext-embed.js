@@ -1,9 +1,9 @@
 (function () {
   "use strict";
 
-  const EXT_BASE = "/_ext/dag/";
+  const EXT_BASE = "/_ext/dispatch/";
   const VIEW_PARAM = "view";
-  const VIEW_VALUE = "dag";
+  const VIEW_VALUE = "dispatch";
   const BTN_ID = "gitea-ext-dag-toggle";
   const FRAME_WRAP_ID = "gitea-ext-dag-container";
 
@@ -223,6 +223,17 @@
     const frame = document.querySelector(`#${FRAME_WRAP_ID} iframe`);
     if (!frame || event.source !== frame.contentWindow || !isDagView()) return;
     const data = event.data;
+    if (data?.type === "gitea-ext:page" && validPage(data.tab)) {
+      const url = new URL(location.href);
+      url.searchParams.set("tab", data.tab);
+      for (const key of ["issue", "ruling", "focus"]) {
+        const value = parsePositiveInt(data[key]);
+        if (value) url.searchParams.set(key, String(value));
+        else url.searchParams.delete(key);
+      }
+      history.replaceState(history.state, "", url);
+      return;
+    }
     if (data?.type === "gitea-ext:resize") {
       applyFrameLayout(data.mode === "auto" ? "auto" : "viewport", data.height);
       return;
@@ -232,9 +243,13 @@
     const focus = parsePositiveInt(data.focus);
     if (!focus) return;
     const project = data.scope === "project" && parsePositiveInt(data.project);
-    const target = project ? `projects/${project}?view=dag&scope=project` : "issues?view=dag&scope=repo";
-    window.location.assign(`${base}/${target}&focus=${focus}`);
+    const target = project ? `projects/${project}?view=dispatch&scope=project` : "issues?view=dispatch&scope=repo";
+    window.location.assign(`${base}/${target}&tab=dag&focus=${focus}`);
   });
+
+  function validPage(tab) {
+    return /^(overview|dag|rulings|dispatches|runners|settings|admin)$/.test(tab);
+  }
 
   function buildDagUrl() {
     const cur = new URLSearchParams(window.location.search);
@@ -242,16 +257,19 @@
     sp.set("embed", "1");
     sp.set("scope", currentScope());
     const tab = cur.get("tab");
-    if (tab && /^(overview|dag|rulings|dispatches|runners|settings)$/.test(tab)) sp.set("tab", tab);
+    const page = validPage(tab) ? tab : "overview";
+    for (const key of ["issue", "ruling"]) {
+      if (cur.has(key)) sp.set(key, cur.get(key));
+    }
     const focus = parsePositiveInt(cur.get("focus"));
     if (focus) sp.set("focus", String(focus));
     if (projectId) sp.set("project", projectId);
-    return `${EXT_BASE}?${sp.toString()}`;
+    return `${EXT_BASE}${page}?${sp.toString()}`;
   }
 
   function isDagView() {
     const sp = new URLSearchParams(window.location.search);
-    return sp.get(VIEW_VALUE === "dag" ? VIEW_PARAM : "") === VIEW_VALUE;
+    return sp.get(VIEW_PARAM) === VIEW_VALUE;
   }
 
   function findMainContentContainer() {
@@ -322,7 +340,7 @@
       applyFrameLayout(tab && tab !== "dag" ? "auto" : "viewport", 560);
     } else {
       const frame = wrap.querySelector("iframe");
-      if (frame.getAttribute("src") !== buildDagUrl()) frame.src = buildDagUrl();
+      if (frame.contentWindow.location.href !== new URL(buildDagUrl(), location.href).href) frame.src = buildDagUrl();
       wrap.style.display = "block";
     }
   }
@@ -467,7 +485,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <button type="submit" class="ui primary button">保存调度台设置</button>
             <button type="button" class="ui button">立即修复标签</button>
-            <a style="margin-left:auto" href="/_ext/dag/admin">全局仓库管理 ↗</a>
+            <a style="margin-left:auto" href="/_ext/dispatch/admin">全局仓库管理 ↗</a>
           </div>
           <div role="status"></div>
         </form>

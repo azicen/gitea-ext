@@ -32,7 +32,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		SQLitePath:    envOr("SQLITE_PATH", "./data/gitea-ext.db"),
 		ListenAddr:    envOr("LISTEN_ADDR", ":8080"),
-		BasePath:      normalizeBasePath(envOr("BASE_PATH", "/_ext/dag")),
+		BasePath:      normalizeBasePath(envOr("BASE_PATH", "/_ext/dispatch")),
 		GiteaBaseURL:  strings.TrimRight(envOr("GITEA_BASE_URL", "http://gitea:3000"), "/"),
 		RunnerToken:   strings.TrimSpace(os.Getenv("RUNNER_TOKEN")),
 		GiteaToken:    strings.TrimSpace(os.Getenv("GITEA_TOKEN")),

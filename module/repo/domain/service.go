@@ -463,3 +463,16 @@ func (c *RepoConfig) ValidatePolicy() error {
 	}
 	return nil
 }
+
+// ReconcileRepo runs a one-time status sync for an explicit planning request.
+// It leaves the repository's automatic label guard settings unchanged.
+func (s *Service) ReconcileRepo(ctx context.Context, owner, name string, a gitea.AuthHeaders) error {
+	st, err := s.Resolve(ctx, 0, owner, name, a)
+	if err != nil {
+		return err
+	}
+	st.Enabled = true
+	st.Config.EnableLabelGuard = true
+	_, err = s.ReconcileStatus(ctx, st, true, a)
+	return err
+}

@@ -48,6 +48,7 @@ type Milestone struct {
 
 // Issue represents a Gitea issue item returned by REST API v1.
 type Issue struct {
+	Body      string     `json:"body"`
 	ID        int64      `json:"id"`
 	Number    int64      `json:"number"`
 	Title     string     `json:"title"`
@@ -135,13 +136,7 @@ func (c *Client) ListIssues(ctx context.Context, owner, repo string, auth AuthHe
 
 // ListDependencies fetches the issues that block the given issue index.
 func (c *Client) ListDependencies(ctx context.Context, owner, repo string, index int64, auth AuthHeaders) ([]Issue, error) {
-	path := fmt.Sprintf("/api/v1/repos/%s/%s/issues/%d/dependencies?limit=%d",
-		url.PathEscape(owner), url.PathEscape(repo), index, defaultPageSize)
-	var deps []Issue
-	if err := c.getJSON(ctx, path, auth, &deps); err != nil {
-		return nil, fmt.Errorf("list dependencies for #%d: %w", index, err)
-	}
-	return deps, nil
+	return listPages[Issue](ctx, c, fmt.Sprintf("%s/issues/%d/dependencies?", repoPath(owner, repo), index), auth)
 }
 
 // ListDependenciesBatch fetches dependencies for multiple issue numbers concurrently.
@@ -758,4 +753,50 @@ func (c *Client) GetRepoByID(ctx context.Context, id int64, auth AuthHeaders) (R
 	var v Repository
 	err := c.getJSON(ctx, fmt.Sprintf("/api/v1/repositories/%d", id), auth, &v)
 	return v, err
+}
+
+func listPages[T any](ctx context.Context, c *Client, path string, a AuthHeaders) ([]T, error) {
+	var all []T
+	for page := 1; ; page++ {
+		var batch []T
+		if err := c.getJSON(ctx, path+fmt.Sprintf("limit=%d&page=%d", defaultPageSize, page), a, &batch); err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < defaultPageSize {
+			return all, nil
+		}
+	}
+}
+func (c *Client) ListMilestones(ctx context.Context, o, r string, a AuthHeaders) ([]Milestone, error) {
+	return listPages[Milestone](ctx, c, repoPath(o, r)+"/milestones?state=all&", a)
+}
+func (c *Client) writeResource(ctx context.Context, method, path string, a AuthHeaders, data, out any) error {
+	b, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	return c.doJSON(ctx, method, path, a, bytes.NewReader(b), out)
+}
+func (c *Client) CreateMilestone(ctx context.Context, o, r, title, description string, a AuthHeaders) (m Milestone, err error) {
+	err = c.writeResource(ctx, "POST", repoPath(o, r)+"/milestones", a, map[string]string{"title": title, "description": description}, &m)
+	return
+}
+
+type IssueInput struct {
+	Title     string  `json:"title"`
+	Body      string  `json:"body"`
+	Milestone int64   `json:"milestone"`
+	Labels    []int64 `json:"labels,omitempty"`
+}
+
+func (c *Client) CreateIssue(ctx context.Context, o, r string, in IssueInput, a AuthHeaders) (it Issue, err error) {
+	err = c.writeResource(ctx, "POST", repoPath(o, r)+"/issues", a, in, &it)
+	return
+}
+func (c *Client) UpdateIssue(ctx context.Context, o, r string, n int64, in IssueInput, a AuthHeaders) error {
+	return c.writeResource(ctx, "PATCH", fmt.Sprintf("%s/issues/%d", repoPath(o, r), n), a, in, nil)
+}
+func (c *Client) AddIssueDependency(ctx context.Context, o, r string, n, dep int64, a AuthHeaders) error {
+	return c.AddDependency(ctx, o, r, n, dep, a)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
+	"html"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -61,9 +62,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.prefix[best](w, r)
 		return
 	}
-	if strings.HasPrefix(subPath, "/admin/assets/") {
-		subPath = strings.TrimPrefix(subPath, "/admin")
-	}
 	h.handleStatic(w, r, subPath)
 }
 
@@ -97,23 +95,13 @@ func (h *Handler) handleStatic(w http.ResponseWriter, r *http.Request, subPath s
 		return
 	}
 	cleaned := strings.TrimPrefix(path.Clean("/"+subPath), "/")
-	if cleaned == "" {
-		cleaned = "index.html"
+	if strings.HasPrefix(cleaned, "api/") {
+		http.NotFound(w, r)
+		return
 	}
-
-	// Serve exact non-index file if present; otherwise serve index.html directly
-	// (avoiding http.FileServer's automatic 301 redirect from /index.html -> ./).
-	if cleaned != "index.html" {
-		if f, err := h.static.Open(cleaned); err == nil {
-			stat, statErr := f.Stat()
-			_ = f.Close()
-			if statErr == nil && !stat.IsDir() {
-				r2 := r.Clone(r.Context())
-				r2.URL.Path = "/" + cleaned
-				http.FileServer(http.FS(h.static)).ServeHTTP(w, r2)
-				return
-			}
-		}
+	if strings.HasPrefix(cleaned, "assets/") {
+		http.FileServer(http.FS(h.static)).ServeHTTP(w, r)
+		return
 	}
 
 	indexBytes, err := fs.ReadFile(h.static, "index.html")
@@ -123,7 +111,8 @@ func (h *Handler) handleStatic(w http.ResponseWriter, r *http.Request, subPath s
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(indexBytes)
+	// Vite emits relative asset URLs. Keep query-only links relative to the current page.
+	_, _ = w.Write([]byte(strings.ReplaceAll(string(indexBytes), `"./assets/`, `"`+html.EscapeString(h.cfg.BasePath)+`/assets/`)))
 }
 
 func WriteJSON(w http.ResponseWriter, status int, v any) {

@@ -28,7 +28,7 @@ spec:
             - name: LISTEN_ADDR
               value: ":8080"
             - name: BASE_PATH
-              value: "/_ext/dag"
+              value: "/_ext/dispatch"
             - name: GITEA_BASE_URL
               value: "http://gitea:3000"
             - name: GITEA_PUBLIC_URL
@@ -75,7 +75,7 @@ spec:
       port: 8080
       targetPort: http
 ---
-# 在 git.example.com 同域名下按路径挂载 /_ext/dag，实现同源无跨域 iframe 嵌入
+# 在 git.example.com 同域名下按路径挂载 /_ext/dispatch，实现同源无跨域 iframe 嵌入
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -94,7 +94,7 @@ spec:
     - matches:
         - path:
             type: PathPrefix
-            value: /_ext/dag
+            value: /_ext/dispatch
       backendRefs:
         - name: gitea-ext
           port: 8080

@@ -119,7 +119,7 @@ func TestHandlers(t *testing.T) {
 	defer upstream.Close()
 
 	cfg := config.Config{DisableAuth: true,
-		BasePath:       "/_ext/dag",
+		BasePath:       "/_ext/dispatch",
 		GiteaBaseURL:   upstream.URL,
 		GiteaPublicURL: "https://git.example.com",
 		GiteaToken:     "tok",
@@ -136,13 +136,13 @@ func TestHandlers(t *testing.T) {
 
 	for _, endpoint := range []string{"dag", "ready"} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("GET", "/_ext/dag/api/v1/"+endpoint+"?owner=alice&repo=demo&scope=bad", nil))
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/_ext/dispatch/api/v1/"+endpoint+"?owner=alice&repo=demo&scope=bad", nil))
 		if rec.Code != 400 {
 			t.Fatal(endpoint, rec.Code)
 		}
 	}
 	scoped := httptest.NewRecorder()
-	h.ServeHTTP(scoped, httptest.NewRequest("GET", "/_ext/dag/api/v1/ready?owner=alice&repo=demo&project=1&scope=project", nil))
+	h.ServeHTTP(scoped, httptest.NewRequest("GET", "/_ext/dispatch/api/v1/ready?owner=alice&repo=demo&project=1&scope=project", nil))
 	var result dag.ReadyResponse
 	if json.Unmarshal(scoped.Body.Bytes(), &result) != nil || result.Scope != "project" || result.Count != 0 || len(result.Items) != 0 {
 		t.Fatal(scoped.Body.String())
@@ -165,7 +165,7 @@ func TestHandlers(t *testing.T) {
 			{"POST", strings.Replace(valid, "2", "1", 1), "", 400},
 			{"POST", valid, origin, 200},
 		} {
-			req := httptest.NewRequest(tc.method, origin+"/_ext/dag/api/v1/dependencies", strings.NewReader(tc.body))
+			req := httptest.NewRequest(tc.method, origin+"/_ext/dispatch/api/v1/dependencies", strings.NewReader(tc.body))
 			if tc.source != "" {
 				req.Header.Set("Origin", tc.source)
 			}
@@ -181,7 +181,7 @@ func TestHandlers(t *testing.T) {
 		}
 	})
 	// 1. Health endpoint at root and under base path.
-	for _, p := range []string{"/healthz", "/_ext/dag/healthz"} {
+	for _, p := range []string{"/healthz", "/_ext/dispatch/healthz"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code != http.StatusOK {
@@ -191,21 +191,21 @@ func TestHandlers(t *testing.T) {
 
 	// 2. Base path without trailing slash redirects preserving query string.
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dag?owner=alice&repo=demo", nil))
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/_ext/dag/?owner=alice&repo=demo" {
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dispatch?owner=alice&repo=demo", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/_ext/dispatch/?owner=alice&repo=demo" {
 		t.Fatalf("redirect got %d location=%q", rec.Code, rec.Header().Get("Location"))
 	}
 
 	// 3. Missing params returns 400.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dag/api/v1/dag", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dispatch/api/v1/dag", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("missing params got %d, want 400", rec.Code)
 	}
 
 	// 4. DAG endpoint returns nodes & edges.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dag/api/v1/dag?owner=alice&repo=demo", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dispatch/api/v1/dag?owner=alice&repo=demo", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dag endpoint got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -219,7 +219,7 @@ func TestHandlers(t *testing.T) {
 
 	// 5. Ready endpoint.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dag/api/v1/ready?owner=alice&repo=demo", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_ext/dispatch/api/v1/ready?owner=alice&repo=demo", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ready endpoint got %d", rec.Code)
 	}
@@ -227,13 +227,13 @@ func TestHandlers(t *testing.T) {
 	// 6. Webhook invalidation.
 	body := []byte(`{"repository":{"full_name":"alice/demo","name":"demo","owner":{"login":"alice"}}}`)
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/_ext/dag/api/v1/webhook", bytes.NewReader(body)))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/_ext/dispatch/api/v1/webhook", bytes.NewReader(body)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("webhook got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 7. Static index served directly at "/" and "/_ext/dag/" without redirect loops.
-	for _, p := range []string{"/", "/_ext/dag/", "/admin", "/_ext/dag/admin", "/_ext/dag/admin/"} {
+	// 7. Static index served directly at "/" and "/_ext/dispatch/" without redirect loops.
+	for _, p := range []string{"/", "/_ext/dispatch/", "/admin", "/_ext/dispatch/admin", "/_ext/dispatch/admin/"} {
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code != http.StatusOK || rec.Body.String() != "<html>ok</html>" {
@@ -282,7 +282,7 @@ func testHandler(t *testing.T, url string, disabled bool) *server.Handler {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { gorm.Close(db) })
-	cfg := config.Config{DisableAuth: disabled, BasePath: "/_ext/dag", CacheTTL: time.Minute}
+	cfg := config.Config{DisableAuth: disabled, BasePath: "/_ext/dispatch", CacheTTL: time.Minute}
 	client := gitea.NewClient(url, url, "token")
 	a := server.NewAuthenticator(client, cfg.DisableAuth)
 	m, e := repo.NewModule(db, client, cfg, a)
@@ -313,7 +313,7 @@ func TestAdmin(t *testing.T) {
 	h := repoHandler(t, srv.URL)
 	for _, tc := range []struct{ method, path, match string }{
 		{"PUT", "/alice/demo", "reconcile_error"}, {"GET", "", "alice/demo"}, {"POST", "/alice/demo/reconcile", "标签修复失败"}} {
-		req := httptest.NewRequest(tc.method, "/_ext/dag/api/v1/admin/repos"+tc.path, strings.NewReader(`{"enabled":true,"enable_label_guard":true}`))
+		req := httptest.NewRequest(tc.method, "/_ext/dispatch/api/v1/admin/repos"+tc.path, strings.NewReader(`{"enabled":true,"enable_label_guard":true}`))
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if !strings.Contains(rec.Body.String(), tc.match) || (tc.method != "POST" && rec.Code != 200) {
@@ -383,7 +383,7 @@ func TestAuthentication(t *testing.T) {
 	h := testHandler(t, srv.URL, false)
 	check := func(method, path, cookie, token string, want int) {
 		t.Helper()
-		req := httptest.NewRequest(method, "/_ext/dag/api/v1/"+path, strings.NewReader(`{"owner":"alice","repo":"demo","issue":1,"depends_on":2}`))
+		req := httptest.NewRequest(method, "/_ext/dispatch/api/v1/"+path, strings.NewReader(`{"owner":"alice","repo":"demo","issue":1,"depends_on":2}`))
 		req.Header.Set("Cookie", cookie)
 		req.Header.Set("Authorization", token)
 		rec := httptest.NewRecorder()
@@ -441,6 +441,28 @@ func TestArchiveTransfer(t *testing.T) {
 			h.ServeHTTP(w, httptest.NewRequest("GET", path+suffix, nil))
 			if w.Code != 200 || !strings.Contains(w.Body.String(), `"repo":"new-name"`) {
 				t.Fatal(path+suffix, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
+func TestSubroutes(t *testing.T) {
+	h := server.NewHandler(config.Config{BasePath: "/_ext/dispatch"}, fstest.MapFS{"index.html": {Data: []byte(`<head><script src="./assets/app.js"></script></head>`)}, "assets/app.js": {Data: []byte("script")}})
+	for _, page := range []string{"overview", "dag", "rulings", "dispatches", "runners", "settings", "admin", "runners/", "nested/path", "assets/app.js", "assets/missing", "api/missing"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/_ext/dispatch/"+page, nil))
+		switch page {
+		case "assets/missing", "api/missing":
+			if w.Code != 404 {
+				t.Fatal(page, w.Code)
+			}
+		case "assets/app.js":
+			if w.Body.String() != "script" {
+				t.Fatal(w.Body)
+			}
+		default:
+			if !strings.Contains(w.Body.String(), "/_ext/dispatch/") {
+				t.Fatal(page, w.Body)
 			}
 		}
 	}

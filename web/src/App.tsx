@@ -1,3 +1,4 @@
+import {apiBase} from "./api/client";
 import {useEffect,useRef,useState} from "react";
 import {listRulings} from "./api/ruling";
 import { AdminPage } from "./features/admin/AdminPage";
@@ -11,31 +12,40 @@ import {useLoad,type Jump} from "./features/shared";
 import "./features/workspace.css";
 
 const tabs={overview:"总控面板",dag:"活动网络图",rulings:"裁决中心",dispatches:"派发档案",runners:"运行器",settings:"仓库设置"};
+function currentPage(){
+  return location.pathname.slice(apiBase().length).replace(/\/$/,"") || "overview";
+}
 export function App() {
-  const [search,setSearch]=useState(location.search);
+  const [search,setSearch]=useState(location.href);
   useEffect(()=>{
-    const sync=()=>setSearch(location.search);
+    const sync=()=>setSearch(location.href);
     window.addEventListener("popstate",sync);
     return ()=>window.removeEventListener("popstate",sync);
   },[]);
-  const q=new URLSearchParams(search);
-  if (/\/admin\/?$/.test(location.pathname)||q.get("page")==="admin")return <AdminPage/>;
-  return <Workspace q={q} sync={()=>setSearch(location.search)}/>;
+  const q=new URL(search).searchParams;
+  useEffect(()=>{
+    if(q.get("embed")==="1" && window.parent!==window) {
+      window.parent.postMessage({type:"gitea-ext:page",tab:currentPage(),
+        issue:q.get("issue"),ruling:q.get("ruling"),focus:q.get("focus")},location.origin);
+    }
+  },[search]);
+  if (/\/admin\/?$/.test(location.pathname))return <AdminPage/>;
+  return <Workspace q={q} sync={()=>setSearch(location.href)}/>;
 }
 
 function Workspace({q,sync}:{q:URLSearchParams;sync:()=>void}) {
   const owner=q.get("owner")?.trim()||"",repo=q.get("repo")?.trim()||"";
-  const selected=q.get("tab")||"dag";
-  const tab=owner && repo && Object.keys(tabs).includes(selected)?selected:"dag";
+  const selected=currentPage();
+  const tab=Object.keys(tabs).includes(selected)?selected:"overview";
   const [version,bump]=useState(0);
   const pending=useLoad([owner,repo,version],()=>owner && repo?
     listRulings({owner,repo,status:"pending",category:"needs_user"}):Promise.resolve([]));
   const jump:Jump=(tab,params={})=>{
     const url=new URL(location.href);
     for(const key of ["issue","ruling","focus"])url.searchParams.delete(key);
-    url.searchParams.set("tab",tab);
+    url.pathname=apiBase()+tab;
     for(const [key,n] of Object.entries(params))url.searchParams.set(key,String(n));
-    history.replaceState(null,"",url);
+    history.pushState(null,"",url);
     sync();
   };
   const embedded=q.get("embed")==="1";

@@ -4,13 +4,13 @@
 
 ## 仓库工作台
 
-打开 `https://git.example.com/_ext/dag/?owner=alice&repo=demo&tab=overview` 查看 `alice/demo` 的总控面板。省略 `tab` 时直接进入活动网络图，原有 `?view=dag` 嵌入入口继续可用。
+打开 `/_ext/dispatch/overview?owner={owner}&repo={repo}` 查看总控面板。根路径默认显示总控面板，活动网络图使用 `/dag`。
 
 - **总控面板** 汇总任务状态、待拍板裁决、里程碑进度和最近五次派发。点击「定位」可在图上高亮任务。
 - **活动网络图** 右键 Issue 并选择「查看关联裁决与派发」，可在节点抽屉查看依赖和关联记录，跳转时自动按 Issue 筛选。
-- **裁决中心**（`tab=rulings`）支持新建、拍板和追加更正，原文只读。用 `&ruling=1` 选择记录 ID，或用 `&issue=8` 筛选。
-- **派发档案**（`tab=dispatches`）支持按 Issue、Agent 和状态查询，查看任务书、补充输出并更新状态。
-- **仓库设置**（`tab=settings`）展示配置来源。站点管理员可管理总开关、活动网络图、裁决中心、派发档案和标签守护，也可立即修复标签。
+- **裁决中心**（`/rulings`）支持新建、拍板和追加更正，原文只读。用 `&ruling=1` 选择记录 ID，或用 `&issue=8` 筛选。
+- **派发档案**（`/dispatches`）支持按 Issue、Agent 和状态查询，查看任务书、补充输出并更新状态。
+- **仓库设置**（`/settings`）展示配置来源。站点管理员可管理总开关、活动网络图、裁决中心、派发档案和标签守护，也可立即修复标签。
 
 ### 裁决与派发 API
 
@@ -31,7 +31,7 @@
 - **自动状态分类**：已关闭的任务为 `done`。开放任务先看独占标签，再看旧标签和看板列。其余任务有未关闭的前置依赖时为 `todo`，否则为 `ready`。
 - **环检测**：自动标记循环依赖节点并顶部告警。
 - **AI 调度接口**：`GET /api/v1/ready?owner=<o>&repo=<r>&project=<id>` 直接返回当前可并行启动的任务列表。
-- **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl`（附带内容哈希 `?v=<hash>` 防缓存）与 `gitea-ext-embed.js`，在 Gitea 仓库顶栏挂载「调度台」（默认进入总控面板）、在看板工具栏挂载「本看板网络图」按钮，支持 `?view=dag` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
+- **同源无侵入嵌入 Gitea**：内置 `gitea-ext inject` 子命令自动写入 `footer.tmpl`（附带内容哈希 `?v=<hash>` 防缓存）与 `gitea-ext-embed.js`，在 Gitea 仓库顶栏挂载「调度台」（默认进入总控面板）、在看板工具栏挂载「本看板网络图」按钮，支持 `?view=dispatch` 刷新不 404，并支持从 DAG 节点拖线新建 Issue 后自动补绑依赖。
 
 ## 全局仓库管理
 
@@ -42,7 +42,7 @@
 仓库开关只读取 SQLite 的 `repo_configs` 表。未配置的仓库默认关闭。Gitea 站点管理员可以通过以下任一入口开启调度台。
 
 - 在 `alice/demo` 的「设置 → 仓库 → 调度台设置」中勾选「启用调度台」。如果四个子开关都关闭，系统会自动勾选全部子项。按需调整后点击「保存调度台设置」，顶部入口会立即更新。
-- 访问 `https://git.example.com/_ext/dag/admin`，搜索仓库并开启总开关及所需功能，也可手动输入 `alice` 和 `demo` 添加空仓库。
+- 访问 `https://git.example.com/_ext/dispatch/admin`，搜索仓库并开启总开关及所需功能，也可手动输入 `alice` 和 `demo` 添加空仓库。
 
 标签修复失败时，配置仍然保存，可在权限恢复后点击「立即修复标签」。
 
@@ -89,7 +89,7 @@ go build -o gitea-ext.exe ./cmd/server
 
 ```powershell
 $env:LISTEN_ADDR = ":8080"
-$env:BASE_PATH = "/_ext/dag"
+$env:BASE_PATH = "/_ext/dispatch"
 $env:GITEA_BASE_URL = "https://git.example.com"
 $env:GITEA_PUBLIC_URL = "https://git.example.com"
 $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
@@ -97,15 +97,15 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 ```
 
 浏览器打开：
-- https://git.example.com/_ext/dag/?owner=alice&repo=demo&project=1
-- https://git.example.com/_ext/dag/api/v1/ready?owner=alice&repo=demo&project=1
+- https://git.example.com/_ext/dispatch/dag?owner=alice&repo=demo&project=1
+- https://git.example.com/_ext/dispatch/api/v1/ready?owner=alice&repo=demo&project=1
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `LISTEN_ADDR` | `:8080` | 监听地址 |
-| `BASE_PATH` | `/_ext/dag` | 挂载路径前缀（服务同时兼容直接访问 `/` 与带前缀访问） |
+| `BASE_PATH` | `/_ext/dispatch` | 挂载路径前缀（服务同时兼容直接访问 `/` 与带前缀访问） |
 | `GITEA_BASE_URL` | `容器内服务地址` | 后端请求 Gitea API 的地址（集群内网地址） |
 | `GITEA_PUBLIC_URL` | 同 `GITEA_BASE_URL` | 点击节点跳转 Gitea Issue 使用的公网地址 |
 | `DISABLE_AUTH` | `false` | 仅 `1`、`true`、`yes`（忽略大小写）跳过登录和权限检查，仅限隔离开发环境 |
@@ -120,7 +120,27 @@ $env:GITEA_TOKEN = "<有标签管理权限的 Personal Access Token>"
 
 ## 嵌入 Gitea（生产部署参考）
 
-1. 将 `deploy/k8s-gitea-ext.yaml` 中的域名、命名空间和镜像按需替换后部署到集群（`HTTPRoute` 将 `git.example.com/_ext/dag` 转发到 `gitea-ext:8080`）。
+1. 将 `deploy/k8s-gitea-ext.yaml` 中的域名、命名空间和镜像按需替换后部署到集群（`HTTPRoute` 将 `git.example.com/_ext/dispatch` 转发到 `gitea-ext:8080`）。
 2. 在 Gitea StatefulSet 中添加 `initContainer`（见 `deploy/k8s-gitea-ext.yaml` 底部示例），通过 `gitea-ext inject --custom-dir <custom-dir>` 自动幂等写入 `footer.tmpl` 与 `gitea-ext-embed.js`（也可手动挂载 `deploy/footer.tmpl` 与 `deploy/gitea-ext-embed.js`）。
-3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效。开启调度台和活动网络图后，访问 `https://git.example.com/alice/demo/projects/1`，点击「本看板网络图」即可切换至 `?view=dag`。
-4. 如需实时刷新缓存，可在 Gitea 仓库中添加 Webhook 指向 `https://git.example.com/_ext/dag/api/v1/webhook`（勾选 Issues 事件）。
+3. 重启一次 Gitea Pod 使 `footer.tmpl` 生效。开启调度台和活动网络图后，访问 `https://git.example.com/alice/demo/projects/1`，点击「本看板网络图」即可切换至 `?view=dispatch`。
+4. 如需实时刷新缓存，可在 Gitea 仓库中添加 Webhook 指向 `https://git.example.com/_ext/dispatch/api/v1/webhook`（勾选 Issues 事件）。
+
+## 计划与远程 MCP
+
+站点管理员或携带 `Authorization: Bearer <RUNNER_TOKEN>` 的调用方可使用以下接口。Runner 模式下服务端需配置有相应权限的 `GITEA_TOKEN`。
+
+- `POST /_ext/dispatch/api/v1/repos/{owner}/{repo}/plan/apply` 接受 `milestones` 和 `tasks` 数组。先设置 `dry_run: true` 查看差异，确认后设为 `false` 应用。
+- `POST /_ext/dispatch/mcp` 提供 `get_project_graph`、`list_rulings`、`list_agents`、`preview_plan` 和 `apply_plan`。计划工具在相同请求体中增加 `owner` 和 `repo`，由工具名决定是否写入。
+
+```json
+{
+  "dry_run": true,
+  "milestones": [{"title":"REQ-001","description":"交付目标"}],
+  "tasks": [
+    {"key":"T1","title":"[T1] 接口设计","milestone":"REQ-001","tier":"simple"},
+    {"key":"T2","title":"[T2] 实现接口","body_md":"包含测试","labels":["mod:core"],"depends_on":["T1"]}
+  ]
+}
+```
+
+保留标题中的 `[key]` 前缀可在改名后匹配原 Issue。依赖也可写成 `#123`。未指定难度时使用 `medium`。应用会保留其他自定义标签和已有依赖，并执行一次仓库状态标签同步。多次 Gitea 写入没有事务保证，中断后可再次预览并重试。

@@ -1,5 +1,5 @@
 export function apiBase() {
-  return location.pathname.replace(/\/admin\/?$/, "").replace(/\/+$/, "") + "/";
+  return location.pathname.replace(/\/(overview|dag|rulings|dispatches|runners|settings|admin)\/?$/, "").replace(/\/+$/, "") + "/";
 }
 
 export class ApiError extends Error {

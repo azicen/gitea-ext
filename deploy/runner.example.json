@@ -1,6 +1,6 @@
 {
   "runner_id": "runner-01",
-  "control_plane_url": "https://git.example.com/_ext/dag",
+  "control_plane_url": "https://git.example.com/_ext/dispatch",
   "harnesses": [
     {
       "name": "codex",
