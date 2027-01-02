@@ -74,6 +74,16 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .dispatch-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:4px }
 .ws .btn-danger { border-color:#cf222e; color:#cf222e; background:var(--bg) }
 .ws .btn-danger:hover { background:#ffebe9; border-color:#cf222e; color:#a40e26 }
+.ws .modal-backdrop { position:fixed; inset:0; z-index:100; background:rgba(15,23,42,.45); display:flex; align-items:flex-start; justify-content:center; padding:48px 16px; overflow:auto }
+.ws .modal-dialog { width:min(620px,100%); background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.22); overflow:hidden }
+.ws .modal-head { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--border) }
+.ws .modal-head h3 { margin:0; font-size:16px }
+.ws .modal-close { border:0; background:none; font-size:22px; line-height:1; padding:2px 8px; color:var(--text-muted) }
+.ws .modal-close:hover { background:var(--surface-alt); color:var(--text) }
+.ws .modal-body { padding:18px; display:grid; gap:14px }
+.ws .modal-body .agent-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.ws .modal-foot { display:flex; justify-content:flex-end; gap:8px; padding-top:12px; border-top:1px solid var(--border) }
+@media(max-width:560px) { .ws .modal-body .agent-fields { grid-template-columns:1fr } }
 .ws .agent-add { margin-bottom:14px; padding:10px 14px; border:1px dashed var(--border); border-radius:8px; background:var(--bg) }
 .ws .agent-add summary { cursor:pointer; font-weight:600; color:var(--accent) }
 .ws .agent-add-form { margin-top:10px }

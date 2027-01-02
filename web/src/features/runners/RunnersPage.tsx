@@ -84,8 +84,13 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
 
 export function RunnersPage({owner,repo}:PageProps) {
   const [users,setUsers]=useState<GiteaUser[]>([]);
-  const [formKey,setFormKey]=useState(0);
-  const [editing,setEditing]=useState<string | null>(null);
+  const [modal,setModal]=useState<{mode:"create"} | {mode:"edit";agent:Agent} | null>(null);
+  useEffect(()=>{
+    if(!modal)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setModal(null)};
+    window.addEventListener("keydown",onKey);
+    return ()=>window.removeEventListener("keydown",onKey);
+  },[modal]);
   useEffect(()=>{
     let active=true;
     fetchGiteaUsers(owner,repo).then(items=>{if(active)setUsers(items)});
@@ -130,7 +135,7 @@ export function RunnersPage({owner,repo}:PageProps) {
     setSaving(true);
     try {
       await deleteAgent(name);
-      setEditing(null);
+      setModal(null);
       setMessage(name+" 已删除");
       refresh(v=>v+1);
     } catch(e){setMessage("删除失败："+String(e))}
@@ -156,8 +161,7 @@ export function RunnersPage({owner,repo}:PageProps) {
         gitea_username:field("gitea_username"),model:field("model"),effort:field("effort"),
         harness:field("harness"),roles,tiers,enabled:agent?.enabled??true,priority:Number(field("priority")),max_concurrency:Number(field("max_concurrency"))
       });
-      if(!agent)setFormKey(k=>k+1);
-      else setEditing(null);
+      setModal(null);
       setMessage(name+" 已保存");
       refresh(v=>v+1);
     } catch(e){
@@ -212,50 +216,54 @@ export function RunnersPage({owner,repo}:PageProps) {
     </section>
     <section>
       <div className="section-head">
-        <h3>智能体配置</h3>
-        <span className="muted">共 {data?.agents.length??0} 个智能体</span>
+        <div className="runner-card-top">
+          <h3>智能体配置</h3>
+          <span className="muted">共 {data?.agents.length??0} 个</span>
+        </div>
+        <button type="button" className="primary" disabled={!data} onClick={()=>setModal({mode:"create"})}>+ 新增智能体</button>
       </div>
-      <details className="agent-add">
-        <summary>+ 新增智能体</summary>
-        <form className="agent-add-form" onSubmit={e=>submit(e)}>
-          <Settings harnesses={data?.harnesses??[]} key={formKey} users={users}/>
-          <div className="agent-add-actions"><button className="primary" disabled={saving || !data}>新增智能体</button></div>
-        </form>
-      </details>
+      {data?.agents.length===0 && <p className="muted">暂无智能体，点击右上角「+ 新增智能体」进行配置。</p>}
       <div className="agent-list">
-        {data?.agents.map(s=>{
-          const isEditing=editing===s.name;
-          return <div className={"agent-card"+(s.enabled?"":" agent-disabled")} key={s.name}>
-            <div className="agent-card-head">
-              <div className="agent-card-title">
-                <strong>{s.name}</strong>{s.gitea_username && <span>@{s.gitea_username}</span>}
-                {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
-                <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
-                <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
-              </div>
-              <div className="agent-card-actions">
-                <label className="switch-inline"><input type="checkbox" role="switch" checked={s.enabled} disabled={saving} onChange={e=>toggleEnabled(s,e.target.checked)}/><span>{s.enabled?"已启用":"已暂停"}</span></label>
-                <button type="button" onClick={()=>setEditing(isEditing?null:s.name)}>{isEditing?"收起":"编辑"}</button>
-                <button type="button" disabled={saving} onClick={()=>remove(s.name)}>删除</button>
-              </div>
+        {data?.agents.map(s=><div className={"agent-card"+(s.enabled?"":" agent-disabled")} key={s.name}>
+          <div className="agent-card-head">
+            <div className="agent-card-title">
+              <strong>{s.name}</strong>{s.gitea_username && <span className="muted">@{s.gitea_username}</span>}
+              {s.roles.map(role=><span className="chip running" key={role}>{formatRole(role)}</span>)}
+              <span className={"chip "+(s.online_runners>0?"succeeded":"offline")}>在线 Runner {s.online_runners}</span>
+              <span className="chip">空闲 {s.free} · 占用 {s.occupied}/{s.max_concurrency}</span>
             </div>
-            {!isEditing ? <div className="agent-meta">
-              <div className="agent-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
-              <div className="agent-meta-item"><small>Harness</small><span>{s.harness}</span></div>
-              <div className="agent-meta-item"><small>模型</small><span>{s.model || "未设置"}</span></div>
-              <div className="agent-meta-item"><small>强度</small><span>{s.effort || "未设置"}</span></div>
-              <div className="agent-meta-item"><small>最大并发</small><span>{s.max_concurrency}</span></div>
-              <div className="agent-meta-item"><small>优先级</small><span>{formatPriority(s.priority)}</span></div>
-            </div> : <form className="agent-edit-box" key={s.name+":"+s.updated_at} onSubmit={e=>submit(e,s)}>
-              <Settings harnesses={data?.harnesses??[]} users={users} agent={s}/>
-              <div className="agent-add-actions">
-                <button type="button" disabled={saving} onClick={()=>setEditing(null)}>取消</button>
-                <button className="primary" disabled={saving}>保存配置</button>
-              </div>
-            </form>}
-          </div>;
-        })}
+            <div className="agent-card-actions">
+              <label className="switch-inline"><input type="checkbox" role="switch" checked={s.enabled} disabled={saving} onChange={e=>toggleEnabled(s,e.target.checked)}/><span>{s.enabled?"已启用":"已暂停"}</span></label>
+              <button type="button" onClick={()=>setModal({mode:"edit",agent:s})}>编辑</button>
+              <button type="button" disabled={saving} onClick={()=>remove(s.name)}>删除</button>
+            </div>
+          </div>
+          <div className="agent-meta">
+            <div className="agent-meta-item"><small>承接难度</small><span>{s.tiers.map(formatTier).join(" / ")}</span></div>
+            <div className="agent-meta-item"><small>Harness</small><span>{s.harness}</span></div>
+            <div className="agent-meta-item"><small>模型</small><span>{s.model || "未设置"}</span></div>
+            <div className="agent-meta-item"><small>强度</small><span>{s.effort || "未设置"}</span></div>
+            <div className="agent-meta-item"><small>最大并发</small><span>{s.max_concurrency}</span></div>
+            <div className="agent-meta-item"><small>优先级</small><span>{formatPriority(s.priority)}</span></div>
+          </div>
+        </div>)}
       </div>
     </section>
+    {modal && <div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setModal(null)}}>
+      <div className="modal-dialog" role="dialog" aria-modal="true" aria-label={modal.mode==="create"?"新增智能体":"编辑智能体"}>
+        <div className="modal-head">
+          <h3>{modal.mode==="create"?"新增智能体":`编辑智能体 · ${modal.agent.name}`}</h3>
+          <button type="button" className="modal-close" aria-label="关闭" disabled={saving} onClick={()=>setModal(null)}>×</button>
+        </div>
+        <form className="modal-body" key={modal.mode==="create"?"create":modal.agent.name+":"+modal.agent.updated_at}
+          onSubmit={e=>submit(e,modal.mode==="edit"?modal.agent:undefined)}>
+          <Settings harnesses={data?.harnesses??[]} users={users} agent={modal.mode==="edit"?modal.agent:undefined}/>
+          <div className="modal-foot">
+            <button type="button" disabled={saving} onClick={()=>setModal(null)}>取消</button>
+            <button className="primary" disabled={saving}>{modal.mode==="create"?"新增智能体":"保存配置"}</button>
+          </div>
+        </form>
+      </div>
+    </div>}
   </>;
 }
