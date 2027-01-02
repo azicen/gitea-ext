@@ -1,6 +1,6 @@
 import {apiRequest,list,write,type Repository} from "./client";
 
-export type DispatchStatus = "queued" | "running" | "succeeded" | "failed" | "blocked";
+export type DispatchStatus = "queued" | "running" | "succeeded" | "failed" | "blocked" | "cancelled";
 export type DispatchRun = Repository & {
   id:number; run_key:string; title:string; agent_name:string; model_name:string;
   rework_round:number; preferred_agent:string; exclude_agent:string;
@@ -15,6 +15,7 @@ type Patch = Partial<Pick<DispatchRun,"status"|"output_md"|"duration_ms"|"finish
 const path="api/v1/dispatches";
 export const listDispatches=(filters:Repository & {issue?:number;agent?:string;status?:DispatchStatus})=>
   list<DispatchRun>(path,filters);
+export const cancelDispatch=(id:number)=>write<DispatchRun>(path+"/"+id+"/cancel",{});
 export const getDispatch=(id:number)=>apiRequest<DispatchRun>(path+"/"+id);
 export const createDispatch=(payload:Create)=>write<DispatchRun>(path,payload);
 export const updateDispatch=(id:number,patch:Patch)=>write<DispatchRun>(path+"/"+id,patch,"PATCH");

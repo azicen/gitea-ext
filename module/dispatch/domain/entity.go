@@ -6,9 +6,11 @@ import (
 )
 
 var ErrNotFound = errors.New("record not found")
+var ErrSlotBusy = errors.New("dispatch lease lost")
 var ErrInvalid = errors.New("invalid input")
 
 const (
+	StatusCancelled = "cancelled"
 	StatusQueued    = "queued"
 	StatusRunning   = "running"
 	StatusSucceeded = "succeeded"

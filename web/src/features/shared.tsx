@@ -28,7 +28,7 @@ export function Issues({numbers}:{numbers:number[]}) {
 }
 
 export function Run({run:r}:{run:DispatchRun}) {
-  return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{r.status}</span>
+  return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{r.status==="cancelled"?"已中止":r.status}</span>
     <div>{r.agent_name || "—"} / {r.model_name || "—"} · {r.duration_ms>=1000?r.duration_ms/1000+" 秒":r.duration_ms+" 毫秒"} <Issues numbers={r.issue_numbers}/></div>
   </div>;
 }

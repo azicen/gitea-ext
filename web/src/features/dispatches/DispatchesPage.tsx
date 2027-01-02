@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
+import {cancelDispatch,listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
 import {Action,Fields,Run,numbers,useLoad,type PageProps} from "../shared";
 
 const roles:Record<string,string>={executor:"执行者",reviewer:"审查者",arbiter:"裁决者",planner:"规划者"};
@@ -32,7 +32,7 @@ export function DispatchesPage(p:PageProps) {
     <div className="bar">
       <input type="number" min="1" placeholder="Issue 编号" value={issue} onChange={e=>setIssue(e.target.value)}/>
       <input placeholder="Agent 名称" value={agent} onChange={e=>setAgent(e.target.value)}/>
-      <select aria-label="状态" value={status} onChange={e=>setStatus(e.target.value as DispatchStatus|"")}><option value="">全部</option>{options}</select>
+      <select aria-label="状态" value={status} onChange={e=>setStatus(e.target.value as DispatchStatus|"")}><option value="">全部</option>{options}<option value="cancelled">已中止</option></select>
       <button onClick={()=>bump(v=>v+1)}>刷新</button>
       <button className="primary" onClick={()=>toggle(!creating)}>{creating?"取消":"新建派发"}</button>
     </div>
@@ -58,12 +58,18 @@ export function DispatchesPage(p:PageProps) {
     {rows.data?.length===0 && <p>暂无符合条件的派发</p>}
     <div className="split">
       <div>{rows.data?.map(row=><div key={row.id}><button className="record" aria-pressed={row.id===id}
-        onClick={()=>select(row.id)}><Run run={row}/></button><Quality run={row}/></div>)}</div>
+        onClick={()=>select(row.id)}><Run run={row}/></button><Quality run={row}/>
+        {(row.status==="queued" || row.status==="running") && <Action submit={async()=>{
+          if(!window.confirm("确认中止派发 #"+row.id+"「"+row.title+"」？"))return;
+          await cancelDispatch(row.id);
+          bump(v=>v+1);
+        }}><button>中止</button></Action>}
+      </div>)}</div>
       {detail.notice}
       {r && <section key={r.id}><Run run={r}/><Quality run={r}/>
         <h3>任务书</h3><pre>{r.prompt_md||"暂无任务书"}</pre>
         <h3>执行输出</h3><pre>{r.output_md||"暂无输出"}</pre>
-        <Action submit={async (f,button)=>{
+        {r.status!=="cancelled" && <Action submit={async (f,button)=>{
           if(!button)return;
           const output=f("output");
           await updateDispatch(r.id,{status:button as DispatchStatus,
@@ -72,7 +78,7 @@ export function DispatchesPage(p:PageProps) {
         }}>
           <label>补充输出<textarea name="output"/></label>
           <button value="succeeded">标记成功</button> <button value="failed">标记失败</button> <button value="blocked">标记阻塞</button>
-        </Action>
+        </Action>}
       </section>}
     </div>
   </>;

@@ -14,6 +14,7 @@ type Repository interface {
 	ListHarnesses(context.Context) ([]HarnessInfo, error)
 	ListAgents(context.Context) ([]Agent, error)
 	UpsertAgent(context.Context, Agent) error
+	Cancel(context.Context, int64, time.Time) error
 	ClaimDispatch(context.Context, ClaimInput) (*DispatchRun, error)
 	HeartbeatDispatch(context.Context, int64, string, string, int) error
 	Create(context.Context, *DispatchRun) error

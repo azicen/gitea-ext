@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/server"
 	"slices"
 	"strings"
@@ -9,8 +10,9 @@ import (
 )
 
 type Service struct {
-	repo    Repository
-	quality Quality
+	repo              Repository
+	quality           Quality
+	ReconcileReleased func(context.Context, string, string, gitea.AuthHeaders, []int64) error
 }
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
@@ -75,7 +77,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*DispatchRun, err
 }
 func (f *ListFilter) Validate() error {
 	f.Owner, f.Repo = normalize(f.Owner), normalize(f.Repo)
-	if f.RepoID < 0 || f.RepoID == 0 && (!server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo)) || f.IssueNumber < 0 || (f.Status != "" && !validStatus(f.Status)) {
+	if f.RepoID < 0 || f.RepoID == 0 && (!server.ValidRepoSegment(f.Owner) || !server.ValidRepoSegment(f.Repo)) || f.IssueNumber < 0 || (f.Status != "" && f.Status != StatusCancelled && !validStatus(f.Status)) {
 		return ErrInvalid
 	}
 	return nil
@@ -104,4 +106,15 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Dispat
 		return nil, err
 	}
 	return s.Get(ctx, id)
+}
+
+func (s *Service) CancelDispatch(ctx context.Context, id int64) (*DispatchRun, error) {
+	if err := s.repo.Cancel(ctx, id, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	run, err := s.Get(ctx, id)
+	if err == nil && s.ReconcileReleased != nil && len(run.IssueNumbers) > 0 {
+		_ = s.ReconcileReleased(ctx, run.Owner, run.Repo, gitea.AuthHeaders{}, run.IssueNumbers)
+	}
+	return run, err
 }

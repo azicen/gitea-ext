@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"gitea-ext/module/dispatch/domain"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -280,4 +281,50 @@ func gitServer(t *testing.T, src string) *httptest.Server {
 		t.Fatal(e)
 	}
 	return httptest.NewServer(&cgi.Handler{Path: gitPath, Args: []string{"http-backend"}, Env: []string{"GIT_HTTP_EXPORT_ALL=1", "GIT_PROJECT_ROOT=" + filepath.ToSlash(src), "REMOTE_USER=test"}})
+}
+
+type waitingExecutor struct {
+	fakeExecutor
+	started chan struct{}
+}
+
+func (f *waitingExecutor) Run(ctx context.Context, _ string, _ CommandSpec) (RunOutput, error) {
+	close(f.started)
+	<-ctx.Done()
+	return RunOutput{}, ctx.Err()
+}
+func TestHeartbeatConflictStopsExecution(t *testing.T) {
+	f := &waitingExecutor{started: make(chan struct{})}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/repos/a/b":
+			json.NewEncoder(w).Encode(payload{"default_branch": "main"})
+		case "/api/v1/dispatches/1/heartbeat":
+			select {
+			case <-f.started:
+				w.WriteHeader(http.StatusConflict)
+			default:
+			}
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("RUNNER_TOKEN", rand.Text())
+	a := HarnessConfig{Name: "test", Adapter: "codex", TimeoutSeconds: 30}
+	d, err := NewDaemon(Config{RunnerID: "test", ControlPlaneURL: srv.URL, LeaseSeconds: 3, Harnesses: []HarnessConfig{a}}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	d.execute(ctx, a, &domain.DispatchRun{ID: 1, Owner: "a", Repo: "b", Role: "executor"})
+	if ctx.Err() != nil || !f.clean || f.push {
+		t.Fatal("execution did not stop cleanly")
+	}
+	select {
+	case <-f.started:
+	default:
+		t.Fatal("execution never started")
+	}
 }

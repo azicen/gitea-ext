@@ -34,6 +34,7 @@ func (c *Controller) Register(h *server.Handler) {
 	mux.HandleFunc("POST "+path, c.create)
 	mux.HandleFunc("GET "+path+"/{id}", c.item)
 	mux.HandleFunc("PATCH "+path+"/{id}", c.item)
+	mux.HandleFunc("POST "+path+"/{id}/cancel", c.cancel)
 	mux.HandleFunc("POST "+path+"/{id}/ci", c.runner(report(c.s.ReportCI)))
 	mux.HandleFunc("POST "+path+"/{id}/review", c.runner(report(c.s.ReportReview)))
 	mux.HandleFunc("POST "+path+"/claim", c.runner(c.claim))
@@ -59,7 +60,7 @@ func respond(w http.ResponseWriter, status int, v any, err error) {
 	switch {
 	case err == nil:
 		server.WriteJSON(w, status, v)
-	case errors.Is(err, domain.ErrAgentBusy):
+	case errors.Is(err, domain.ErrAgentBusy), errors.Is(err, domain.ErrSlotBusy):
 		fail(w, 409, err)
 	case errors.Is(err, domain.ErrInvalid):
 		fail(w, 400, err)
@@ -351,4 +352,22 @@ func (c *Controller) deleteAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (c *Controller) cancel(w http.ResponseWriter, r *http.Request) {
+	if err := server.CheckSameOrigin(r); err != nil {
+		fail(w, 403, err)
+		return
+	}
+	if status, err := c.a.RequireAdmin(r); err != nil {
+		fail(w, status, err)
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(w, 400, domain.ErrInvalid)
+		return
+	}
+	run, err := c.s.CancelDispatch(r.Context(), id)
+	respond(w, 200, run, err)
 }

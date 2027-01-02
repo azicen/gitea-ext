@@ -31,6 +31,9 @@ export function RepoSettingsPage({owner,repo}:PageProps) {
     {notice}
     {data && <>
       <h3>{owner}/{repo} · {data.enabled?"已启用":"未启用"}</h3>
+      <label className="line">暂停自动派发（不影响查看页面）
+        <input type="checkbox" role="switch" disabled={busy} checked={!!data.config.paused}
+          onChange={e=>change({...data.config,paused:e.target.checked})}/></label>
       {switches.map(([key,label])=><label className="line" key={key}>{label}
         <input type="checkbox" role="switch" disabled={busy} checked={data.config[key]}
           onChange={e=>change({...data.config,[key]:e.target.checked})}/></label>)}

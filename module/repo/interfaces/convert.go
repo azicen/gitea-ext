@@ -10,6 +10,7 @@ type settings struct {
 	MaxReworkRounds int    `json:"max_rework_rounds"`
 	MergeStyle      string `json:"merge_style"`
 
+	Paused     bool `json:"paused"`
 	Enabled    bool `json:"enabled"`
 	DAG        bool `json:"enable_dag"`
 	Rulings    bool `json:"enable_rulings"`
@@ -18,5 +19,5 @@ type settings struct {
 }
 
 func (v settings) config(o, n string) domain.RepoConfig {
-	return domain.RepoConfig{RepoID: v.RepoID, AutoMerge: v.AutoMerge, MaxReworkRounds: v.MaxReworkRounds, MergeStyle: v.MergeStyle, Owner: o, Repo: n, Enabled: v.Enabled, EnableDAG: v.DAG, EnableRulings: v.Rulings, EnableDispatches: v.Dispatches, EnableLabelGuard: v.Guard}
+	return domain.RepoConfig{RepoID: v.RepoID, AutoMerge: v.AutoMerge, MaxReworkRounds: v.MaxReworkRounds, MergeStyle: v.MergeStyle, Owner: o, Repo: n, Paused: v.Paused, Enabled: v.Enabled, EnableDAG: v.DAG, EnableRulings: v.Rulings, EnableDispatches: v.Dispatches, EnableLabelGuard: v.Guard}
 }

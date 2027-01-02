@@ -143,18 +143,17 @@ func (d *Daemon) execute(parent context.Context, a HarnessConfig, v *domain.Disp
 		}
 		return true
 	}
+	poll, stopPolling := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	wg.Go(func() { ticks(ctx, lease/3, func() { renew("") }) })
+	wg.Go(func() { ticks(poll, min(lease/3, 5*time.Second), func() { renew("") }) })
 	token := os.Getenv(a.GiteaTokenEnv)
 	api := gitea.NewClient(d.cfg.GiteaBaseURL, "", token)
 	patch := d.perform(ctx, a, v, api, token, renew)
+	stopPolling()
+	wg.Wait()
 	if ctx.Err() != nil || patch == nil {
-		cancel()
-		wg.Wait()
 		return
 	}
-	cancel()
-	wg.Wait()
 	patch["duration_ms"] = time.Since(start).Milliseconds()
 	patch["runner_id"] = d.cfg.RunnerID
 	if parent.Err() != nil {

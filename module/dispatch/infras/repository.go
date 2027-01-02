@@ -150,9 +150,17 @@ func (r *Repository) Update(ctx context.Context, id int64, in domain.UpdateInput
 		return nil
 	}
 	values["updated_at"] = now
-	return r.db.WithContext(ctx).Model(&record{}).Where("id=?", id).Updates(values).Error
+	return affected(r.db.WithContext(ctx).Model(&record{}).Where("id=? AND status<>?", id, domain.StatusCancelled).Updates(values))
 }
 
 func (r *Repository) Transaction(ctx context.Context, fn func(domain.Repository) error) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(NewRepository(tx)) })
+}
+
+func (r *Repository) Cancel(ctx context.Context, id int64, now time.Time) error {
+	q := r.db.WithContext(ctx).Exec(`UPDATE dispatch_runs SET status='cancelled',stage='cancelled',finished_at=?,updated_at=?,lease_expires_at=NULL WHERE id=? AND status IN ('queued','running')`, now, now, id)
+	if q.Error == nil && q.RowsAffected == 0 {
+		return domain.ErrInvalid
+	}
+	return q.Error
 }

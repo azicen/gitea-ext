@@ -12,6 +12,7 @@ type RepoConfig struct {
 	MergeStyle       string    `json:"merge_style"`
 	Owner            string    `json:"owner"`
 	Repo             string    `json:"repo"`
+	Paused           bool      `json:"paused"`
 	Enabled          bool      `json:"enabled"`
 	EnableDAG        bool      `json:"enable_dag"`
 	EnableRulings    bool      `json:"enable_rulings"`

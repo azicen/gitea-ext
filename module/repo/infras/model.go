@@ -10,6 +10,7 @@ type RepoConfigModel struct {
 
 	Owner            string
 	Repo             string
+	Paused           bool `gorm:"not null;default:false" json:"paused"`
 	Enabled          bool
 	EnableDAG        bool
 	EnableRulings    bool

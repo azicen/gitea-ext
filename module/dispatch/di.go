@@ -16,6 +16,9 @@ type Module struct {
 
 func NewModule(db *gorm.DB, a *server.Authenticator, repos *repo.Service) *Module {
 	s := domain.NewService(infras.NewRepository(db))
+	if repos != nil {
+		s.ReconcileReleased = repos.ReconcileReleased
+	}
 	c := interfaces.NewController(s, a)
 	c.Repos = repos
 	return &Module{s, c}

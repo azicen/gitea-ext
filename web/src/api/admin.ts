@@ -1,6 +1,7 @@
 import { apiBase, apiRequest } from "./client";
 export { ApiError } from "./client";
 export type Settings = {
+  paused?: boolean;
   repo_id?: number;
   enabled: boolean;
   enable_dag: boolean;
@@ -37,7 +38,7 @@ export const saveRepoConfig = (owner: string, repo: string, config: Settings) =>
   request<{ item: Repo; reconcile: Result; reconcile_error?: string }>(path(owner, repo), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({enabled:config.enabled, enable_dag:config.enable_dag,
+    body: JSON.stringify({paused:config.paused, enabled:config.enabled, enable_dag:config.enable_dag,
       enable_rulings:config.enable_rulings, enable_dispatches:config.enable_dispatches,
       enable_label_guard:config.enable_label_guard, auto_merge:config.auto_merge,
       max_rework_rounds:config.max_rework_rounds, merge_style:config.merge_style}),

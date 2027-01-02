@@ -400,3 +400,49 @@ func TestListAfterTransfer(t *testing.T) {
 		t.Fatal(items, err)
 	}
 }
+
+func TestPauseAndCancel(t *testing.T) {
+	db, err := gorm.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gorm.Close(db)
+	ctx := t.Context()
+	s := domain.NewService(infras.NewRepository(db))
+	if err := s.UpsertAgent(ctx, domain.Agent{Name: "a", Harness: "cli", Enabled: true, MaxConcurrency: 1, Roles: []string{"executor"}, Tiers: []string{"medium"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO repo_configs(repo_id,owner,repo,paused) VALUES(1,'a','b',1)").Error; err != nil {
+		t.Fatal(err)
+	}
+	claim := domain.ClaimInput{RunnerID: "r", Harnesses: []string{"cli"}}
+	for _, id := range []int64{0, 1} {
+		if _, err := s.Create(ctx, domain.CreateInput{RepoID: id, Owner: "a", Repo: "b", Title: "work", Status: "queued"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, err := s.ClaimDispatch(ctx, claim); v != nil || err != nil {
+		t.Fatal(v, err)
+	}
+	if _, err := s.CancelDispatch(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE repo_configs SET paused=0").Error; err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.ClaimDispatch(ctx, claim)
+	if err != nil || v == nil || v.ID != 2 {
+		t.Fatal(v, err)
+	}
+	v, err = s.CancelDispatch(ctx, v.ID)
+	if err != nil || v.Status != "cancelled" || v.Stage != "cancelled" || v.LeaseExpiresAt != nil || v.FinishedAt == nil {
+		t.Fatal(v, err)
+	}
+	if err := s.HeartbeatDispatch(ctx, v.ID, "r", "running", 120); err != domain.ErrSlotBusy {
+		t.Fatal(err)
+	}
+	failed := "failed"
+	if _, err := s.Update(ctx, v.ID, domain.UpdateInput{Status: &failed}); err == nil {
+		t.Fatal("late update accepted")
+	}
+}

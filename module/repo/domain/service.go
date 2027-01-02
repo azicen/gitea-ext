@@ -7,6 +7,7 @@ import (
 	dagdomain "gitea-ext/module/dag/domain"
 	"gitea-ext/pkg/gitea"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -226,6 +227,9 @@ func (s *Service) ReconcileRepoLabels(ctx context.Context, owner, repo string, f
 }
 
 func (s *Service) ReconcileStatus(ctx context.Context, st RepoStatus, force bool, auth gitea.AuthHeaders) (ReconcileResult, error) {
+	return s.reconcileStatus(ctx, st, force, auth, nil)
+}
+func (s *Service) reconcileStatus(ctx context.Context, st RepoStatus, force bool, auth gitea.AuthHeaders, released []int64) (ReconcileResult, error) {
 	owner, repo := st.Owner, st.Repo
 	result := ReconcileResult{Enabled: st.Enabled}
 	if !st.Enabled || !st.Config.EnableLabelGuard {
@@ -268,7 +272,7 @@ func (s *Service) ReconcileStatus(ctx context.Context, st RepoStatus, force bool
 		}
 		statusLabelIDs[want.Name] = label.ID
 	}
-	result.Synced, err = s.syncIssueStatusLabels(ctx, owner, repo, statusLabelIDs, auth)
+	result.Synced, err = s.syncIssueStatusLabels(ctx, owner, repo, statusLabelIDs, auth, released)
 	if result.Synced > 0 {
 		s.mu.Lock()
 		fn := s.onSynced
@@ -284,7 +288,7 @@ func (s *Service) ReconcileStatus(ctx context.Context, st RepoStatus, force bool
 	return result, nil
 }
 
-func (s *Service) syncIssueStatusLabels(ctx context.Context, owner, repo string, statusLabelIDs map[string]int64, auth gitea.AuthHeaders) (int, error) {
+func (s *Service) syncIssueStatusLabels(ctx context.Context, owner, repo string, statusLabelIDs map[string]int64, auth gitea.AuthHeaders, released []int64) (int, error) {
 	issues, err := s.client.ListIssues(ctx, owner, repo, auth)
 	if err != nil || len(issues) == 0 {
 		return 0, err
@@ -326,6 +330,9 @@ func (s *Service) syncIssueStatusLabels(ctx context.Context, owner, repo string,
 			col = a.ByProject[project.ID][it.Number]
 		}
 		want := "status/" + string(dagdomain.ComputeStatus(it, names, col, validDeps, issueByNum))
+		if strings.EqualFold(current, "status/doing") && strings.EqualFold(it.State, "open") && slices.Contains(released, it.Number) {
+			want = "status/ready"
+		}
 		if count == 1 && strings.EqualFold(current, want) {
 			continue
 		}
@@ -467,12 +474,15 @@ func (c *RepoConfig) ValidatePolicy() error {
 // ReconcileRepo runs a one-time status sync for an explicit planning request.
 // It leaves the repository's automatic label guard settings unchanged.
 func (s *Service) ReconcileRepo(ctx context.Context, owner, name string, a gitea.AuthHeaders) error {
+	return s.ReconcileReleased(ctx, owner, name, a, nil)
+}
+func (s *Service) ReconcileReleased(ctx context.Context, owner, name string, a gitea.AuthHeaders, released []int64) error {
 	st, err := s.Resolve(ctx, 0, owner, name, a)
 	if err != nil {
 		return err
 	}
 	st.Enabled = true
 	st.Config.EnableLabelGuard = true
-	_, err = s.ReconcileStatus(ctx, st, true, a)
+	_, err = s.reconcileStatus(ctx, st, true, a, released)
 	return err
 }

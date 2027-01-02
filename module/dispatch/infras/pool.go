@@ -123,7 +123,9 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
  (s.enabled=1 AND (SELECT count(*) FROM dispatch_runs WHERE status='running' AND agent_name=s.name)<s.max_concurrency) available
  FROM json_each(?) a JOIN agents s ON s.harness=a.value
  JOIN dispatch_runs d ON d.status='queued' AND (d.preferred_agent=s.name OR (d.preferred_agent=''))
- WHERE EXISTS (SELECT 1 FROM json_each(s.roles_json) role WHERE role.value=d.role)
+ WHERE NOT EXISTS (SELECT 1 FROM repo_configs c WHERE c.paused=1 AND (
+   (d.repo_id>0 AND c.repo_id=d.repo_id) OR (d.repo_id=0 AND c.owner=d.owner AND c.repo=d.repo)))
+ AND EXISTS (SELECT 1 FROM json_each(s.roles_json) role WHERE role.value=d.role)
  AND ((d.role<>'executor' AND d.tier='') OR EXISTS (
    SELECT 1 FROM json_each(s.tiers_json) tier WHERE tier.value=COALESCE(NULLIF(d.tier,''),'medium')
  ))
@@ -155,8 +157,12 @@ func (r *Repository) ClaimDispatch(ctx context.Context, in domain.ClaimInput) (i
 }
 func (r *Repository) HeartbeatDispatch(ctx context.Context, id int64, runner, stage string, seconds int) error {
 	now := time.Now().UTC()
-	return affected(r.db.WithContext(ctx).Exec(`UPDATE dispatch_runs SET stage=COALESCE(NULLIF(?,''),stage),lease_expires_at=?,updated_at=?
- WHERE id=? AND runner_id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at>=?)`, stage, expiry(now, seconds), now, id, runner, now))
+	q := r.db.WithContext(ctx).Exec(`UPDATE dispatch_runs SET stage=COALESCE(NULLIF(?,''),stage),lease_expires_at=?,updated_at=?
+ WHERE id=? AND runner_id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at>=?)`, stage, expiry(now, seconds), now, id, runner, now)
+	if q.Error == nil && q.RowsAffected == 0 {
+		return domain.ErrSlotBusy
+	}
+	return q.Error
 }
 
 func (r *Repository) DeleteAgent(ctx context.Context, name string) error {
