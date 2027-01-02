@@ -1,12 +1,12 @@
 import {useState} from "react";
 import {listRulings,getRuling,createRuling,decideRuling,addRulingAmendment,type RulingCategory,type Ruling} from "../../api/ruling";
-import {Action,Fields,Issues,numbers,useLoad,type PageProps} from "../shared";
+import {Action,Fields,Issues,formatTier,numbers,useLoad,type PageProps} from "../shared";
 
 const categories={needs_user:"需用户决定",auto_ruled:"自行裁决",adopted:"已采纳"};
 function Summary({row:r}:{row:Ruling}) {
   return <><span className="chip">{r.code || "R"+r.seq}</span> <strong>{r.title}</strong>
     <div><span className="chip">{categories[r.category]}</span>
-      {r.override_tier && <span className="chip">改判难度：{r.override_tier}</span>}
+      {r.override_tier && <span className="chip">改判难度：{formatTier(r.override_tier)}</span>}
       {r.override_agent && <span className="chip">指定智能体：{r.override_agent}</span>}
       <span className={"chip "+r.status}>{r.status==="pending"?"待拍板":"已解决"}</span>
       <Issues numbers={r.issue_numbers}/></div></>;
@@ -33,8 +33,8 @@ export function RulingsPage(p:PageProps) {
     <div className="bar">
       {(["","needs_user","auto_ruled","adopted"] as const).map(k=>
         <button key={k} aria-pressed={category===k} onClick={()=>filter(k)}>{!k?"全部":k==="needs_user"?"待我拍板":categories[k]}</button>)}
-      <input type="number" min="1" placeholder="Issue 编号" value={issue} onChange={e=>setIssue(e.target.value)}/>
-      <button onClick={refresh}>刷新</button><button className="primary" onClick={()=>toggle(!creating)}>{creating?"取消":"新建裁决"}</button>
+      <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>setIssue(e.target.value)} style={{width:140}}/>
+      <button className="primary" style={{marginLeft:"auto"}} onClick={()=>toggle(!creating)}>{creating?"取消":"新建裁决"}</button>
     </div>
     {creating && <Action submit={async f=>{
       const item=await createRuling({owner,repo,title:f("title"),category:f("category") as RulingCategory,
@@ -51,7 +51,7 @@ export function RulingsPage(p:PageProps) {
       <label>裁决原文<textarea required name="body"/></label><button>创建裁决</button>
     </Action>}
     {rows.notice}
-    {rows.data?.length===0 && <p>暂无符合条件的裁决</p>}
+    {rows.data?.length===0 && <p className="muted">暂无符合条件的裁决</p>}
     <div className="split">
       <div>{rows.data?.map(row=><button className="record" key={row.id} aria-pressed={id===row.id}
         onClick={()=>select(row.id)}><Summary row={row}/></button>)}</div>

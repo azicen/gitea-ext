@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, base, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
+import { ApiError, fetchAdminRepos, saveRepoConfig, reconcileRepoLabels, type Repo, type Settings } from "../../api/admin";
 import "./admin.css";
 
 export const switches = [["enabled", "总开关"], ["enable_dag", "活动网络图"], ["enable_rulings", "裁决中心"], ["enable_dispatches", "派发档案"], ["enable_label_guard", "标签守护"]] as const;
@@ -87,7 +87,6 @@ export function AdminPage() {
     <section>
       <header>
         <h1>调度台 · 仓库管理</h1>
-        <button disabled={busy} onClick={refresh}>刷新</button>
       </header>
       {notice.text && <p role="status" className={notice.error ? "warning" : ""}>{notice.text}</p>}
       <form onSubmit={add}>
@@ -105,7 +104,7 @@ export function AdminPage() {
         <div>
           <strong>{row.full_name}</strong>
           <span>{row.enabled ? "已启用" : "未启用"}</span>
-          <a target="_blank" rel="noopener noreferrer" href={base + "?" + new URLSearchParams({ owner: row.owner, repo: row.repo })}>打开调度台 ↗</a>
+          <a target="_blank" rel="noopener noreferrer" href={`/${encodeURIComponent(row.owner)}/${encodeURIComponent(row.repo)}/dispatch`}>打开调度台 ↗</a>
         </div>
         {switches.map(([key, label]) => <label key={key}>
           <input type="checkbox" role="switch" disabled={busy} checked={row.config[key]}

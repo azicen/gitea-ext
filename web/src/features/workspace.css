@@ -72,6 +72,9 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .harness-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px }
 .ws .harness-card { padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:grid; gap:6px }
 .ws .harness-card-top { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.ws .dispatch-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:4px }
+.ws .btn-danger { border-color:#cf222e; color:#cf222e; background:var(--bg) }
+.ws .btn-danger:hover { background:#ffebe9; border-color:#cf222e; color:#a40e26 }
 .ws .agent-add { margin-bottom:14px; padding:10px 14px; border:1px dashed var(--border); border-radius:8px; background:var(--bg) }
 .ws .agent-add summary { cursor:pointer; font-weight:600; color:var(--accent) }
 .ws .agent-add-form { margin-top:10px }
