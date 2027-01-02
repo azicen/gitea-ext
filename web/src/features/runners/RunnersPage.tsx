@@ -170,13 +170,7 @@ export function RunnersPage({owner,repo}:PageProps) {
   }
 
   return <>
-    <div className="runners-head">
-      <div>
-        <h3>运行器与智能体</h3>
-        <span className="muted">查看在线运行器与各智能体状态，按需展开编辑绑定账号、模型与并发参数</span>
-      </div>
-      {message && <span className="chip running" role="status">{message}</span>}
-    </div>
+    {message && <div className="runners-head"><span className="chip running" role="status" style={{marginLeft:"auto"}}>{message}</span></div>}
     {error && <p role="alert">{error}</p>}
     {!data && !error && <p className="muted">加载中…</p>}
     <section>
@@ -184,7 +178,7 @@ export function RunnersPage({owner,repo}:PageProps) {
         <h3>已注册运行器</h3>
         <span className="muted">{data?.runners.filter(r=>r.online).length??0} / {data?.runners.length??0} 在线</span>
       </div>
-      {data?.runners.length===0 && <p className="muted">暂无运行器。配置服务地址、Runner 令牌和 Harness 后，启动 <code>gitea-ext-runner</code> 即可自动注册。</p>}
+      {data?.runners.length===0 && <p className="muted">暂无运行器，启动 <code>gitea-ext-runner</code> 后将自动注册。</p>}
       <div className="runner-list">
         {data?.runners.map(r=><div className="runner-card" key={r.runner_id}>
           <div className="runner-card-top">
@@ -193,24 +187,8 @@ export function RunnersPage({owner,repo}:PageProps) {
             <span className="muted">最近心跳：{new Date(r.last_heartbeat_at).toLocaleString()}</span>
           </div>
           <div className="runner-caps">
-            {r.harnesses.map(c=><span className="chip" key={c.name}>{c.name} · {c.adapter} · 并发 {c.max_concurrency}</span>)}
+            {r.harnesses.map(c=><span className="chip" key={c.name}>{c.name} · {c.adapter}{c.available_models?.length?` · ${c.available_models.length} 模型`:""} · 并发 {c.max_concurrency}</span>)}
           </div>
-        </div>)}
-      </div>
-    </section>
-    <section>
-      <div className="section-head">
-        <h3>可用 Harness</h3>
-        <span className="muted">共 {data?.harnesses.length??0} 个</span>
-      </div>
-      {data?.harnesses.length===0 && <p className="muted">暂无在线 Harness，启动运行器后将自动上报。</p>}
-      <div className="harness-grid">
-        {data?.harnesses.map(h=><div className="harness-card" key={h.name}>
-          <div className="harness-card-top">
-            <strong>{h.name}</strong>
-            <span className="chip">{h.adapter}</span>
-          </div>
-          <div className="muted">{h.available_models?.length??0} 个模型 · 空闲 {h.free}/{h.total_capacity}</div>
         </div>)}
       </div>
     </section>
