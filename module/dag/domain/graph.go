@@ -157,7 +157,7 @@ func (s *Service) GetGraph(ctx context.Context, owner, repo string, projectID in
 	if s.guard != nil && s.client.HasStaticToken() {
 		s.guard.TriggerReconcileAsync(owner, repo, false, 0)
 	}
-	useCache := s.ttl > 0 && s.client.HasStaticToken()
+	useCache := auth.Authorization == "" && auth.Cookie == "" && s.ttl > 0 && s.client.HasStaticToken()
 	scope = normalizeScope(scope, projectID)
 	key := cacheKey(owner, repo, projectID, scope)
 	if useCache && !refresh {

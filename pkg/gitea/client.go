@@ -22,8 +22,7 @@ const (
 	defaultConcurrency = 8
 )
 
-// AuthHeaders carries optional browser-originated headers passed through
-// when the server does not have a static GITEA_TOKEN configured.
+// AuthHeaders carries caller credentials that take precedence over server credentials.
 type AuthHeaders struct {
 	Cookie        string
 	Authorization string
@@ -232,7 +231,7 @@ func (c *Client) ProjectColumnMap(ctx context.Context, owner, repo string, proje
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, auth AuthHeaders, out any) error {
-	if c.token == "" && c.cliPath != "" {
+	if auth.Authorization == "" && auth.Cookie == "" && c.token == "" && c.cliPath != "" {
 		return c.getJSONViaCLI(ctx, path, out)
 	}
 	return c.doJSON(ctx, http.MethodGet, path, auth, nil, out)
@@ -256,7 +255,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, auth AuthHeade
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
+	if auth.Authorization == "" && auth.Cookie == "" && c.token != "" {
 		req.Header.Set("Authorization", "token "+c.token)
 	} else {
 		if auth.Authorization != "" {
@@ -601,11 +600,6 @@ type User struct {
 
 func (c *Client) ListUsers(ctx context.Context, auth AuthHeaders) ([]User, error) {
 	doGet := func(path string, out any) error {
-		if auth.Cookie != "" || auth.Authorization != "" {
-			caller := *c
-			caller.token = ""
-			return caller.doJSON(ctx, http.MethodGet, path, auth, nil, out)
-		}
 		return c.getJSON(ctx, path, auth, out)
 	}
 	var users []User

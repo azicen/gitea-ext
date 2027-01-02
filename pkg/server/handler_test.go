@@ -105,7 +105,7 @@ func TestHandlers(t *testing.T) {
 				if json.NewDecoder(r.Body).Decode(&payload) != nil || len(payload) != 3 || payload["owner"] != "alice" || payload["repo"] != "demo" || payload["index"] != float64(1) {
 					t.Errorf("unexpected payload %v", payload)
 				}
-				if r.Header.Get("Authorization") != "token tok" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Accept") != "application/json" {
+				if r.Header.Get("Authorization") != "Bearer demo" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Accept") != "application/json" {
 					t.Error("unexpected dependency headers")
 				}
 				w.WriteHeader(http.StatusCreated)

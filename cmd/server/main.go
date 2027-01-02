@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
 	"net/http"
+	"net/url"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -17,11 +20,29 @@ import (
 	"gitea-ext/pkg/config"
 	"gitea-ext/pkg/gitea"
 	"gitea-ext/pkg/gorm"
+	"gitea-ext/pkg/mcp"
 	"gitea-ext/pkg/server"
 	"gitea-ext/web"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		flags := flag.NewFlagSet("mcp", flag.ExitOnError)
+		host := flags.String("host", "", "Gitea base URL")
+		base := flags.String("base-path", "/_ext/dispatch", "extension base path")
+		user := flags.String("user", "", "gt account")
+		flags.Parse(os.Args[2:])
+		u, err := url.Parse(*host)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || flags.NArg() != 0 {
+			flags.Usage()
+			os.Exit(2)
+		}
+		cfg := mcp.BridgeConfig{Endpoint: u.JoinPath(*base, "mcp").String(), Host: *host, User: *user}
+		if err := mcp.RunBridge(context.Background(), cfg, os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("load config: %v", err)

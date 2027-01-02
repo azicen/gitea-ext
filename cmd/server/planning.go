@@ -41,9 +41,6 @@ func planningTools() []mcp.Tool {
 func registerPlanning(h *server.Handler, auth *server.Authenticator, c *gitea.Client, repos *repo.Service, graphs *dag.Service, rulings *ruling.Service, agents *dispatch.Service) {
 	svc := &plan.Service{Client: c, Reconcile: repos.ReconcileRepo}
 	headers := func(r *http.Request) gitea.AuthHeaders {
-		if auth.IsRunner(r) {
-			return gitea.AuthHeaders{}
-		}
 		return gitea.AuthHeaders{Cookie: r.Header.Get("Cookie"), Authorization: r.Header.Get("Authorization")}
 	}
 	protect := func(next http.HandlerFunc) http.HandlerFunc {
@@ -52,7 +49,7 @@ func registerPlanning(h *server.Handler, auth *server.Authenticator, c *gitea.Cl
 				http.Error(w, err.Error(), 403)
 				return
 			}
-			if status, err := auth.RequireRunner(r); err != nil {
+			if status, err := auth.RequireLogin(r); err != nil {
 				http.Error(w, err.Error(), status)
 				return
 			}
