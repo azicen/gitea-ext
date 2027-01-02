@@ -8,11 +8,10 @@ import {OverviewPage} from "./features/overview/OverviewPage";
 import {RunnersPage} from "./features/runners/RunnersPage";
 import {DispatchesPage} from "./features/dispatches/DispatchesPage";
 import {RulingsPage} from "./features/rulings/RulingsPage";
-import {RepoSettingsPage} from "./features/settings/RepoSettingsPage";
 import {useLoad,type Jump} from "./features/shared";
 import "./features/workspace.css";
 
-const tabs={overview:"总控面板",dag:"活动网络图",rulings:"裁决中心",dispatches:"派发档案",runners:"运行器",settings:"仓库设置"};
+const tabs={overview:"总控面板",dag:"活动网络图",rulings:"裁决中心",dispatches:"派发档案",runners:"运行器"};
 function currentPage(){
   return location.pathname.slice(apiBase().length).replace(/\/$/,"") || "overview";
 }
@@ -105,7 +104,7 @@ function Workspace({q,sync}:{q:URLSearchParams;sync:()=>void}) {
     <div className="ws-body" key={[owner,repo,tab].join("/")}>
       {tab==="dag"?<DagView focusIssue={Number(q.get("focus"))||undefined} onJumpTab={jump} onLocation={sync}/>:
         <div className="ws">{tab==="overview"?<OverviewPage {...props} query={q}/>:
-          tab==="rulings"?<RulingsPage {...props}/>:tab==="dispatches"?<DispatchesPage {...props}/>:tab==="runners"?<RunnersPage {...props}/>:<RepoSettingsPage {...props}/>}</div>}
+          tab==="rulings"?<RulingsPage {...props}/>:tab==="dispatches"?<DispatchesPage {...props}/>:<RunnersPage {...props}/>}</div>}
     </div>
   </div>;
 }

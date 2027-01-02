@@ -255,7 +255,7 @@
   });
 
   function validPage(tab) {
-    return /^(overview|dag|rulings|dispatches|runners|settings)$/.test(tab);
+    return /^(overview|dag|rulings|dispatches|runners)$/.test(tab);
   }
 
   function buildDagUrl() {
@@ -485,6 +485,10 @@
       ["enable_dispatches", "派发档案"],
       ["enable_label_guard", "标签守护"],
     ];
+    const autoFields = [
+      ["paused", "暂停自动派发"],
+      ["auto_merge", "自动合并"],
+    ];
     const card = document.createElement("div");
     card.id = id;
     card.style.margin = "14px 0";
@@ -497,19 +501,43 @@
               <input type="checkbox" id="ext-${name}" name="${name}">
               <label for="ext-${name}">${label}</label>
             </div></div>`).join("")}
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="ui divider"></div>
+          ${autoFields.map(([name, label]) => `
+            <div class="field"><div class="ui checkbox">
+              <input type="checkbox" id="ext-${name}" name="${name}">
+              <label for="ext-${name}">${label}</label>
+            </div></div>`).join("")}
+          <div class="two fields" style="max-width:460px">
+            <div class="field">
+              <label for="ext-max_rework_rounds">最大返工轮数</label>
+              <input type="number" id="ext-max_rework_rounds" name="max_rework_rounds" min="1" max="10" required>
+            </div>
+            <div class="field">
+              <label for="ext-merge_style">合并方式</label>
+              <select id="ext-merge_style" name="merge_style" class="ui dropdown">
+                <option value="squash">Squash 合并</option>
+                <option value="merge">普通合并</option>
+                <option value="rebase">Rebase 合并</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">
             <button type="submit" class="ui primary button">保存调度台设置</button>
             <button type="button" class="ui button">立即修复标签</button>
             <a style="margin-left:auto" href="${EXT_BASE}admin">全局仓库管理 ↗</a>
           </div>
-          <div role="status"></div>
+          <div role="status" style="margin-top:8px"></div>
         </form>
       </div>`;
     const form = card.querySelector("form");
     const message = card.querySelector('[role="status"]');
-    const boxes = Array.from(form.querySelectorAll("input"));
+    const boxes = Array.from(form.querySelectorAll('input[type="checkbox"]'));
     for (const box of boxes) box.checked = config[box.name] === true;
-    const [master, ...children] = boxes;
+    const roundsInput = form.querySelector('input[name="max_rework_rounds"]');
+    const mergeSelect = form.querySelector('select[name="merge_style"]');
+    roundsInput.value = String(config.max_rework_rounds || 3);
+    mergeSelect.value = config.merge_style || "squash";
+    const [master, ...children] = boxes.slice(0, fields.length);
     master.addEventListener("change", () => {
       if (master.checked && children.every(box => !box.checked)) {
         for (const box of children) box.checked = true;
@@ -518,7 +546,11 @@
 
     async function submit(repair) {
       const url = EXT_BASE + "api/v1/admin/repos" + base;
-      const settings = Object.fromEntries(boxes.map(box => [box.name, box.checked]));
+      const settings = {
+        ...Object.fromEntries(boxes.map(box => [box.name, box.checked])),
+        max_rework_rounds: Math.min(10, Math.max(1, Number(roundsInput.value) || 3)),
+        merge_style: mergeSelect.value || "squash",
+      };
       for (const control of form.elements) control.disabled = true;
       message.textContent = repair ? "正在修复…" : "正在保存…";
       try {
