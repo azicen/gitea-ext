@@ -1,7 +1,9 @@
 import {useState,type FormEvent} from "react";
 import {cancelDispatch,listDispatches,getDispatch,createDispatch,updateDispatch,fetchAgents,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
 import {OverlayPortal} from "../../components/OverlayPortal";
-import {Action,CloseIcon,Run,formatRole,formatTier,numbers,useLoad,type PageProps} from "../shared";
+import {Action,CloseIcon,Pagination,Run,formatRole,formatTier,numbers,useLoad,type PageProps} from "../shared";
+
+const PAGE_SIZE=15;
 
 const statusLabels:Record<DispatchStatus,string>={
   queued:"排队中",
@@ -33,6 +35,7 @@ export function DispatchesPage(p:PageProps) {
   const [agent,setAgent]=useState("");
   const [status,setStatus]=useState<DispatchStatus|"">("");
   const [selected,select]=useState(0);
+  const [page,setPage]=useState(1);
   const [creating,setCreating]=useState(false);
   const [saving,setSaving]=useState(false);
   const [createError,setCreateError]=useState("");
@@ -40,8 +43,12 @@ export function DispatchesPage(p:PageProps) {
   const [version,bump]=useState(0);
   const filters={owner,repo,issue:Number(issue)||undefined,agent:agent.trim(),status:status||undefined};
   const rows=useLoad([filters,version],()=>listDispatches(filters));
+  const allRows=rows.data??[];
+  const totalPages=Math.max(1,Math.ceil(allRows.length/PAGE_SIZE));
+  const currentPage=Math.min(page,totalPages);
+  const pageRows=allRows.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
   const agents=useLoad([creating],async()=>creating?fetchAgents().catch(()=>[]):[]);
-  const id=rows.data?.find(r=>r.id===selected)?.id ?? rows.data?.[0]?.id;
+  const id=pageRows.find(r=>r.id===selected)?.id ?? allRows.find(r=>r.id===selected)?.id ?? pageRows[0]?.id;
   const detail=useLoad([id,version],async()=>id?getDispatch(id):null);
   const r=detail.data;
 
@@ -88,9 +95,9 @@ export function DispatchesPage(p:PageProps) {
 
   return <>
     <div className="bar">
-      <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>setIssue(e.target.value)} style={{width:140}}/>
-      <input placeholder="按智能体筛选" value={agent} onChange={e=>setAgent(e.target.value)} style={{width:160}}/>
-      <select aria-label="状态" value={status} onChange={e=>setStatus(e.target.value as DispatchStatus|"")}>
+      <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>{setIssue(e.target.value);setPage(1);}} style={{width:140}}/>
+      <input placeholder="按智能体筛选" value={agent} onChange={e=>{setAgent(e.target.value);setPage(1);}} style={{width:160}}/>
+      <select aria-label="状态" value={status} onChange={e=>{setStatus(e.target.value as DispatchStatus|"");setPage(1);}}>
         <option value="">全部状态</option>
         {(Object.keys(statusLabels) as DispatchStatus[]).map(s=><option key={s} value={s}>{statusLabels[s]}</option>)}
       </select>
@@ -99,10 +106,13 @@ export function DispatchesPage(p:PageProps) {
     {rows.notice}
     {rows.data?.length===0 && <p className="muted">暂无符合条件的派发记录</p>}
     <div className="split">
-      <div>{rows.data?.map(row=><button className="record" key={row.id} aria-pressed={row.id===id}
-        onClick={()=>select(row.id)}><Run run={row}/><Quality run={row}/></button>)}</div>
+      <div>
+        {pageRows.map(row=><button className="record" key={row.id} aria-pressed={row.id===id}
+          onClick={()=>select(row.id)}><Run run={row}/><Quality run={row}/></button>)}
+        <Pagination page={currentPage} total={allRows.length} pageSize={PAGE_SIZE} onChange={setPage}/>
+      </div>
       {detail.notice}
-      {r && <section key={r.id}>
+      {r && <section className="detail-pane" key={r.id}>
         <div className="section-head">
           <div><Run run={r}/><Quality run={r}/></div>
           {(r.status==="queued" || r.status==="running") && <button type="button" className="btn-danger" disabled={cancelling} onClick={()=>handleCancel(r)}>中止任务</button>}

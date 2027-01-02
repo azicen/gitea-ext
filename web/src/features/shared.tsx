@@ -40,6 +40,17 @@ export function CloseIcon() {
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>;
 }
 
+export function Pagination({page,total,pageSize,onChange}:{page:number;total:number;pageSize:number;onChange:(next:number)=>void}) {
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  if(total<=pageSize)return null;
+  const cur=Math.min(Math.max(1,page),pages);
+  return <div className="pager">
+    <button type="button" disabled={cur<=1} onClick={()=>onChange(cur-1)}>上一页</button>
+    <span className="muted">第 {cur} / {pages} 页 · 共 {total} 条</span>
+    <button type="button" disabled={cur>=pages} onClick={()=>onChange(cur+1)}>下一页</button>
+  </div>;
+}
+
 export function Run({run:r}:{run:DispatchRun}) {
   return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{dispatchStatusLabels[r.status]??r.status}</span>
     <div>{r.agent_name || "待分配"} / {r.model_name || "—"} · {r.duration_ms>=1000?r.duration_ms/1000+" 秒":r.duration_ms+" 毫秒"} <Issues numbers={r.issue_numbers}/></div>

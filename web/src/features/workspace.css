@@ -39,6 +39,8 @@ html:has(.workspace-auto),body:has(.workspace-auto),#root:has(.workspace-auto) {
 .ws .columns { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .ws .split { grid-template-columns:minmax(0,1fr) minmax(0,2fr) }
 .ws .split>div { max-height:calc(100dvh - 160px); overflow:auto }
+.ws .detail-pane { position:sticky; top:12px }
+.ws .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 2px 4px }
 .ws .record { display:block; width:100%; text-align:left; overflow-wrap:anywhere }
 .ws .chip { display:inline-block; margin:3px; border-radius:12px; padding:1px 8px; font-size:12px; background:var(--surface-alt) }
 .ws .chip.succeeded,.ws .chip.resolved { background:var(--done-bg); color:var(--done) }

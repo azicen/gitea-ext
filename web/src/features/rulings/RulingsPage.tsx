@@ -1,7 +1,9 @@
 import {useState,type FormEvent} from "react";
 import {listRulings,getRuling,createRuling,decideRuling,addRulingAmendment,type RulingCategory,type Ruling} from "../../api/ruling";
 import {OverlayPortal} from "../../components/OverlayPortal";
-import {Action,CloseIcon,Issues,formatTier,numbers,useLoad,type PageProps} from "../shared";
+import {Action,CloseIcon,Issues,Pagination,formatTier,numbers,useLoad,type PageProps} from "../shared";
+
+const PAGE_SIZE=15;
 
 const categories={needs_user:"需用户决定",auto_ruled:"自行裁决",adopted:"已采纳"};
 function Summary({row:r}:{row:Ruling}) {
@@ -18,6 +20,7 @@ export function RulingsPage(p:PageProps) {
   const [issue,setIssue]=useState(p.issue);
   const [category,filter]=useState<RulingCategory|"">("");
   const [selected,select]=useState(p.ruling);
+  const [page,setPage]=useState(1);
   const [creating,setCreating]=useState(false);
   const [saving,setSaving]=useState(false);
   const [createError,setCreateError]=useState("");
@@ -25,7 +28,11 @@ export function RulingsPage(p:PageProps) {
   const filters={owner,repo,issue:Number(issue)||undefined,category:category||undefined,
     status:category==="needs_user"?"pending" as const:undefined};
   const rows=useLoad([filters,version],()=>listRulings(filters));
-  const id=rows.data?.find(r=>r.id===selected)?.id ?? rows.data?.[0]?.id;
+  const allRows=rows.data??[];
+  const totalPages=Math.max(1,Math.ceil(allRows.length/PAGE_SIZE));
+  const currentPage=Math.min(page,totalPages);
+  const pageRows=allRows.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
+  const id=pageRows.find(r=>r.id===selected)?.id ?? allRows.find(r=>r.id===selected)?.id ?? pageRows[0]?.id;
   const detail=useLoad([id,version],async()=>id?getRuling(id):null);
   const r=detail.data;
   function refresh(){
@@ -64,17 +71,20 @@ export function RulingsPage(p:PageProps) {
   return <>
     <div className="bar">
       {(["","needs_user","auto_ruled","adopted"] as const).map(k=>
-        <button key={k} aria-pressed={category===k} onClick={()=>filter(k)}>{!k?"全部":k==="needs_user"?"待我拍板":categories[k]}</button>)}
-      <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>setIssue(e.target.value)} style={{width:140}}/>
+        <button key={k} aria-pressed={category===k} onClick={()=>{filter(k);setPage(1);}}>{!k?"全部":k==="needs_user"?"待我拍板":categories[k]}</button>)}
+      <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>{setIssue(e.target.value);setPage(1);}} style={{width:140}}/>
       <button className="primary" style={{marginLeft:"auto"}} onClick={()=>{setCreateError("");setCreating(true);}}>+ 新建裁决</button>
     </div>
     {rows.notice}
     {rows.data?.length===0 && <p className="muted">暂无符合条件的裁决</p>}
     <div className="split">
-      <div>{rows.data?.map(row=><button className="record" key={row.id} aria-pressed={id===row.id}
-        onClick={()=>select(row.id)}><Summary row={row}/></button>)}</div>
+      <div>
+        {pageRows.map(row=><button className="record" key={row.id} aria-pressed={id===row.id}
+          onClick={()=>select(row.id)}><Summary row={row}/></button>)}
+        <Pagination page={currentPage} total={allRows.length} pageSize={PAGE_SIZE} onChange={setPage}/>
+      </div>
       {detail.notice}
-      {r && <section key={r.id}>
+      {r && <section className="detail-pane" key={r.id}>
         <Summary row={r}/>
         <p>裁决者 · {r.arbiter||"未填写"}</p>
         <h3>裁决原文</h3><pre>{r.body_md}</pre>
