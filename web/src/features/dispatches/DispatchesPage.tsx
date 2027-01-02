@@ -1,6 +1,7 @@
-import {useState} from "react";
-import {cancelDispatch,listDispatches,getDispatch,createDispatch,updateDispatch,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
-import {Action,Fields,Run,formatRole,numbers,useLoad,type PageProps} from "../shared";
+import {useState,type FormEvent} from "react";
+import {cancelDispatch,listDispatches,getDispatch,createDispatch,updateDispatch,fetchAgents,type DispatchRun,type DispatchStatus} from "../../api/dispatch";
+import {OverlayPortal} from "../../components/OverlayPortal";
+import {Action,CloseIcon,Run,formatRole,formatTier,numbers,useLoad,type PageProps} from "../shared";
 
 const statusLabels:Record<DispatchStatus,string>={
   queued:"排队中",
@@ -11,10 +12,14 @@ const statusLabels:Record<DispatchStatus,string>={
   cancelled:"已中止",
 };
 
+const roles=["executor","reviewer","arbiter","planner"] as const;
+const tiers=["simple","medium","hard"] as const;
+
 function Quality({run:r}:{run:DispatchRun}) {
   const link=/^https?:\/\//i.test(r.pr_url) ? r.pr_url : `/${r.owner}/${r.repo}/pulls/${r.pr_number}`;
   return <div className="dispatch-tags">
     <span className="chip">{formatRole(r.role)}</span>
+    {r.tier && <span className="chip">{formatTier(r.tier)}</span>}
     {r.pr_number>0 && <a className="chip" href={link} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>PR #{r.pr_number} ↗</a>}
     {r.review_verdict && <span className={"chip "+(r.review_verdict==="approved"?"succeeded":"blocked")}>审查：{r.review_verdict==="approved"?"已批准":"需修改"}</span>}
     {r.rework_round>0 && <span className="chip">返工第 {r.rework_round} 轮</span>}
@@ -22,18 +27,20 @@ function Quality({run:r}:{run:DispatchRun}) {
   </div>;
 }
 
-const createStatuses:DispatchStatus[]=["running","queued","succeeded","failed","blocked"];
 export function DispatchesPage(p:PageProps) {
   const {owner,repo}=p;
   const [issue,setIssue]=useState(p.issue);
   const [agent,setAgent]=useState("");
   const [status,setStatus]=useState<DispatchStatus|"">("");
   const [selected,select]=useState(0);
-  const [creating,toggle]=useState(false);
+  const [creating,setCreating]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [createError,setCreateError]=useState("");
   const [cancelling,setCancelling]=useState(false);
   const [version,bump]=useState(0);
   const filters={owner,repo,issue:Number(issue)||undefined,agent:agent.trim(),status:status||undefined};
   const rows=useLoad([filters,version],()=>listDispatches(filters));
+  const agents=useLoad([creating],async()=>creating?fetchAgents().catch(()=>[]):[]);
   const id=rows.data?.find(r=>r.id===selected)?.id ?? rows.data?.[0]?.id;
   const detail=useLoad([id,version],async()=>id?getDispatch(id):null);
   const r=detail.data;
@@ -47,6 +54,38 @@ export function DispatchesPage(p:PageProps) {
     } finally { setCancelling(false); }
   }
 
+  async function submitCreate(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data=new FormData(e.currentTarget);
+    const f=(k:string)=>String(data.get(k)??"").trim();
+    setSaving(true);
+    setCreateError("");
+    try {
+      const item=await createDispatch({
+        owner,
+        repo,
+        title:f("title"),
+        role:f("role")||"executor",
+        tier:f("tier")||"medium",
+        preferred_agent:f("preferred_agent"),
+        status:"queued",
+        stage:"queued",
+        issue_numbers:numbers(f("issues")),
+        prompt_md:f("prompt"),
+      });
+      select(item.id);
+      setIssue("");
+      setAgent("");
+      setStatus("");
+      setCreating(false);
+      bump(v=>v+1);
+    } catch(err) {
+      setCreateError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return <>
     <div className="bar">
       <input type="number" min="1" placeholder="按工单号筛选" value={issue} onChange={e=>setIssue(e.target.value)} style={{width:140}}/>
@@ -55,26 +94,8 @@ export function DispatchesPage(p:PageProps) {
         <option value="">全部状态</option>
         {(Object.keys(statusLabels) as DispatchStatus[]).map(s=><option key={s} value={s}>{statusLabels[s]}</option>)}
       </select>
-      <button className="primary" style={{marginLeft:"auto"}} onClick={()=>toggle(!creating)}>{creating?"取消":"新建派发"}</button>
+      <button className="primary" style={{marginLeft:"auto"}} onClick={()=>{setCreateError("");setCreating(true);}}>+ 新建派发</button>
     </div>
-    {creating && <Action submit={async f=>{
-      const item=await createDispatch({owner,repo,title:f("title"),run_key:f("run_key"),agent_name:f("agent_name"),
-        model_name:f("model_name"),status:f("status") as DispatchStatus,issue_numbers:numbers(f("issues")),
-        prompt_md:f("prompt"),output_md:f("output")});
-      select(item.id);
-      setIssue("");
-      setAgent("");
-      setStatus("");
-      toggle(false);
-      bump(v=>v+1);
-    }}>
-      <Fields issue={issue}/>
-      <label>运行编号 run_key<input name="run_key"/></label>
-      <label>智能体<input name="agent_name"/></label><label>模型<input name="model_name"/></label>
-      <label>状态<select name="status">{createStatuses.map(s=><option key={s} value={s}>{statusLabels[s]}</option>)}</select></label>
-      <label>任务书<textarea name="prompt"/></label><label>执行输出<textarea name="output"/></label>
-      <button>创建派发</button>
-    </Action>}
     {rows.notice}
     {rows.data?.length===0 && <p className="muted">暂无符合条件的派发记录</p>}
     <div className="split">
@@ -100,5 +121,31 @@ export function DispatchesPage(p:PageProps) {
         </Action>}
       </section>}
     </div>
+    {creating && <OverlayPortal><div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget && !saving)setCreating(false)}}>
+      <div className="modal-dialog" role="dialog" aria-modal="true" aria-label="新建派发">
+        <div className="modal-head">
+          <h3>新建派发</h3>
+          <button type="button" className="modal-close" aria-label="关闭" disabled={saving} onClick={()=>setCreating(false)}><CloseIcon/></button>
+        </div>
+        <form className="modal-body" onSubmit={submitCreate}>
+          <div className="modal-grid">
+            <label className="modal-span-2"><span>标题</span><input required name="title" placeholder="例如：[T14] 补充集成测试"/></label>
+            <label><span>关联工单号</span><input name="issues" defaultValue={issue} placeholder="例如：4, 9"/></label>
+            <label><span>角色</span><select name="role" defaultValue="executor">{roles.map(role=><option key={role} value={role}>{formatRole(role)}</option>)}</select></label>
+            <label><span>难度等级</span><select name="tier" defaultValue="medium">{tiers.map(t=><option key={t} value={t}>{formatTier(t)}</option>)}</select></label>
+            <label><span>指定智能体</span><select name="preferred_agent" defaultValue="">
+              <option value="">自动路由</option>
+              {(agents.data??[]).map(a=><option key={a.name} value={a.name}>{a.name}{a.gitea_username?` (@${a.gitea_username})`:""}</option>)}
+            </select></label>
+            <label className="modal-span-2"><span>任务说明</span><textarea name="prompt" rows={4} placeholder="描述本次任务要求与验收标准"/></label>
+          </div>
+          {createError && <p role="alert" style={{margin:0}}>{createError}</p>}
+          <div className="modal-foot">
+            <button type="button" disabled={saving} onClick={()=>setCreating(false)}>取消</button>
+            <button className="primary" disabled={saving}>创建派发</button>
+          </div>
+        </form>
+      </div>
+    </div></OverlayPortal>}
   </>;
 }

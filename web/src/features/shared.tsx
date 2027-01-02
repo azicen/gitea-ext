@@ -27,9 +27,22 @@ export function Issues({numbers}:{numbers:number[]}) {
   return <>{numbers?.map(n=><span className="chip" key={n}>#{n}</span>)}</>;
 }
 
+const dispatchStatusLabels:Record<string,string>={
+  queued:"排队中",
+  running:"运行中",
+  succeeded:"已成功",
+  failed:"已失败",
+  blocked:"已阻塞",
+  cancelled:"已中止",
+};
+
+export function CloseIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>;
+}
+
 export function Run({run:r}:{run:DispatchRun}) {
-  return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{r.status==="cancelled"?"已中止":r.status}</span>
-    <div>{r.agent_name || "—"} / {r.model_name || "—"} · {r.duration_ms>=1000?r.duration_ms/1000+" 秒":r.duration_ms+" 毫秒"} <Issues numbers={r.issue_numbers}/></div>
+  return <div><strong>{r.run_key} {r.title}</strong> <span className={"chip "+r.status}>{dispatchStatusLabels[r.status]??r.status}</span>
+    <div>{r.agent_name || "待分配"} / {r.model_name || "—"} · {r.duration_ms>=1000?r.duration_ms/1000+" 秒":r.duration_ms+" 毫秒"} <Issues numbers={r.issue_numbers}/></div>
   </div>;
 }
 
