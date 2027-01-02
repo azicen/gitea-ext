@@ -52,12 +52,12 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
     {graph.notice}
     <div className="pair">
       <section><h3>待我拍板</h3>{rulings.notice}
-        {pending?.length===0 && "暂无待拍板裁决"}
+        {pending?.length===0 && <p className="muted">暂无待拍板裁决</p>}
         {pending?.map(r=><div className="line" key={r.id}>{r.code} · {r.title}
           <button onClick={()=>jump("rulings",{ruling:r.id})}>去拍板</button></div>)}
       </section>
       <section><h3>里程碑（REQ）</h3>
-        {!groups.size && "暂无进度"}
+        {!groups.size && <p className="muted">暂无进度</p>}
         {[...groups].map(([name,g])=>{
           const href=g.id && publicBase?`${publicBase}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestone/${g.id}`:"";
           return <div key={name}>{href?<a href={href} target="_blank" rel="noopener noreferrer">{name} ↗</a>:name} · {g.done}/{g.total} · {Math.round(100*g.done/g.total)}%
@@ -74,10 +74,11 @@ export function OverviewPage({owner,repo,query,jump}:PageProps & {query:URLSearc
           <button onClick={()=>jump("dag",{focus:n.number})}>定位</button></div>)}
       </section>;
     })}</div>
-    <section><h3>最近派发档案</h3>{runs.notice}
-      {runs.data?.length===0 && "暂无派发"}
+    <section>
+      <div className="section-head"><h3>最近派发档案</h3><button onClick={()=>jump("dispatches")}>查看全部派发</button></div>
+      {runs.notice}
+      {runs.data?.length===0 && <p className="muted">暂无派发记录</p>}
       {runs.data?.slice(0,5).map(run=><div className="line" key={run.id}><Run run={run}/></div>)}
-      <button onClick={()=>jump("dispatches")}>查看全部派发</button>
     </section>
     <AgentPanel jump={jump}/>
   </>;
