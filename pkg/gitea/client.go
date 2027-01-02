@@ -255,15 +255,15 @@ func (c *Client) doJSON(ctx context.Context, method, path string, auth AuthHeade
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if auth.Authorization == "" && auth.Cookie == "" && c.token != "" {
-		req.Header.Set("Authorization", "token "+c.token)
-	} else {
-		if auth.Authorization != "" {
-			req.Header.Set("Authorization", auth.Authorization)
-		}
+	if auth.Authorization != "" {
+		req.Header.Set("Authorization", auth.Authorization)
 		if auth.Cookie != "" {
 			req.Header.Set("Cookie", auth.Cookie)
 		}
+	} else if c.token != "" {
+		req.Header.Set("Authorization", "token "+c.token)
+	} else if auth.Cookie != "" {
+		req.Header.Set("Cookie", auth.Cookie)
 	}
 
 	resp, err := c.httpClient.Do(req)
