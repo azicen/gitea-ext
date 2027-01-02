@@ -33,8 +33,10 @@ function Choice({name,current="",options=[],onChange}:{onChange?:(value:string)=
 function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;users:GiteaUser[]}) {
   const [name,setName]=useState("");
   const [harness,setHarness]=useState(agent?.harness??"");
-  const [changed,setChanged]=useState(false);
+  const [model,setModel]=useState(agent?.model??"");
+  const [modelChanged,setModelChanged]=useState(false);
   const selected=harnesses.find(h=>h.name===harness);
+  const effortOptions=(model && selected?.model_efforts?.[model]?.length) ? selected.model_efforts[model] : selected?.available_efforts;
   const priority=agent?.priority??0;
   const [account,setAccount]=useState(agent?.gitea_username??"");
   const [count,setCount]=useState(String(agent?.max_concurrency??1));
@@ -47,9 +49,14 @@ function Settings({agent,users,harnesses}:{harnesses:HarnessInfo[];agent?:Agent;
         {account && !users.some(u=>u.username===account) && <option value={account}>{account}</option>}
         {users.map(u=><option key={u.username} value={u.username}>{u.username}{u.type==="Bot"?"（机器人）":u.full_name?`（${u.full_name}）`:""}</option>)}
       </select> : <input name="gitea_username" placeholder="未绑定" value={account} onChange={e=>{setAccount(e.target.value);if(!name.trim())setName(e.target.value)}}/>}</label>
-      <label><span>Harness</span><Choice name="harness" current={harness} options={harnesses.map(h=>h.name)} onChange={value=>{setHarness(value);setChanged(true)}}/></label>
-      <label><span>模型</span><Choice key={"model:"+harness} name="model" current={changed?selected?.available_models?.[0]:agent?.model} options={selected?.available_models}/></label>
-      <label><span>强度</span><Choice key={"effort:"+harness} name="effort" current={changed?selected?.available_efforts?.[0]:agent?.effort} options={selected?.available_efforts}/></label>
+      <label><span>Harness</span><Choice name="harness" current={harness} options={harnesses.map(h=>h.name)} onChange={value=>{
+        const nextHarness=harnesses.find(h=>h.name===value);
+        setHarness(value);
+        setModel(nextHarness?.available_models?.[0]??"");
+        setModelChanged(true);
+      }}/></label>
+      <label><span>模型</span><Choice key={"model:"+harness} name="model" current={model} options={selected?.available_models} onChange={value=>{setModel(value);setModelChanged(true)}}/></label>
+      <label><span>强度</span><Choice key={"effort:"+harness+":"+model} name="effort" current={modelChanged?(effortOptions?.[0]??""):agent?.effort} options={effortOptions}/></label>
         <div className="agent-count"><span>最大并发</span><span className="stepper">
           <button type="button" aria-label="减少并发" disabled={Number(count)<=1} onClick={()=>step(-1)}>−</button>
           <input aria-label="最大并发" type="number" required min="1" name="max_concurrency" value={count} onChange={e=>setCount(e.target.value)}/>
@@ -261,11 +268,16 @@ export function RunnersPage({owner,repo}:PageProps) {
               <div>
                 <small className="muted">可用模型（{h.available_models?.length??0}）</small>
                 <div className="runner-caps" style={{marginTop:4}}>
-                  {h.available_models?.length ? h.available_models.map(m=><span className="chip" key={m}>{m}</span>) : <span className="muted">未上报</span>}
+                  {h.available_models?.length ? h.available_models.map(m=>{
+                    const levels=h.model_efforts?.[m];
+                    return <span className="chip" key={m} title={levels?.length?`支持强度：${levels.join(" / ")}`:undefined}>
+                      {m}{levels?.length?<span className="muted"> · {levels.join("/")}</span>:null}
+                    </span>;
+                  }) : <span className="muted">未上报</span>}
                 </div>
               </div>
-              {!!h.available_efforts?.length && <div>
-                <small className="muted">可选强度</small>
+              {!Object.keys(h.model_efforts??{}).length && !!h.available_efforts?.length && <div>
+                <small className="muted">默认可选强度</small>
                 <div className="runner-caps" style={{marginTop:4}}>
                   {h.available_efforts.map(ef=><span className="chip" key={ef}>{ef}</span>)}
                 </div>

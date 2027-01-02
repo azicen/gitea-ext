@@ -27,8 +27,9 @@ type HarnessConfig struct {
 
 	MaxConcurrency int `json:"max_concurrency"`
 
-	AvailableModels  []string `json:"available_models,omitempty"`
-	AvailableEfforts []string `json:"available_efforts,omitempty"`
+	AvailableModels  []string            `json:"available_models,omitempty"`
+	AvailableEfforts []string            `json:"available_efforts,omitempty"`
+	ModelEfforts     map[string][]string `json:"model_efforts,omitempty"`
 	GiteaTokenEnv    string   `json:"gitea_token_env"`
 	Command          []string `json:"command"`
 	ExtraArgs        []string `json:"extra_args"`

@@ -29,7 +29,7 @@ export type Agent = {
   model:string; effort:string; priority:number;
   occupied:number; free:number; online_runners:number; updated_at:string;
 };
-export type RunnerHarness = {name:string; adapter:string; max_concurrency:number; available_models?:string[]; available_efforts?:string[]};
+export type RunnerHarness = {name:string; adapter:string; max_concurrency:number; available_models?:string[]; available_efforts?:string[]; model_efforts?:Record<string,string[]>};
 export type HarnessInfo = Omit<RunnerHarness,"max_concurrency"> & {online_runners:number; total_capacity:number; occupied:number; free:number};
 export const fetchHarnesses=()=>list<HarnessInfo>("api/v1/harnesses",{});
 export const deleteAgent=(name:string)=>apiRequest<void>("api/v1/agents/"+encodeURIComponent(name),{method:"DELETE"});

@@ -74,21 +74,57 @@ func (CommandAdapter) ClassifyResult(code int, out, stderr string) TaskResult {
 }
 
 func DiscoverCapabilities(harness HarnessConfig) (models, efforts []string) {
-	return discoverCapabilities(harness, []string{harness.GiteaTokenEnv})
+	models, efforts, _ = discoverCapabilitiesDetailed(harness, []string{harness.GiteaTokenEnv})
+	return models, efforts
 }
 
-func discoverCapabilities(harness HarnessConfig, tokenEnvs []string) (models, efforts []string) {
+func discoverCapabilitiesDetailed(harness HarnessConfig, tokenEnvs []string) (models, efforts []string, modelEfforts map[string][]string) {
 	models = append([]string(nil), harness.AvailableModels...)
 	if harness.Adapter == "acp" {
 		models = append(models, discoverACPModels(harness.Command, harness.ExtraArgs, tokenEnvs...)...)
 	}
 	efforts = append([]string(nil), harness.AvailableEfforts...)
+	for m, levels := range harness.ModelEfforts {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		if modelEfforts == nil {
+			modelEfforts = map[string][]string{}
+		}
+		modelEfforts[m] = uniqueOptions(append(modelEfforts[m], levels...))
+		efforts = append(efforts, levels...)
+	}
 	if harness.Adapter == "codex" {
 		if home, err := os.UserHomeDir(); err == nil {
-			var cache struct{ Models []struct{ Slug string } }
+			var cache struct {
+				Models []struct {
+					Slug                     string `json:"slug"`
+					SupportedReasoningLevels []struct {
+						Effort string `json:"effort"`
+					} `json:"supported_reasoning_levels"`
+				} `json:"models"`
+			}
 			if data, err := os.ReadFile(filepath.Join(home, ".codex", "models_cache.json")); err == nil && json.Unmarshal(data, &cache) == nil {
 				for _, m := range cache.Models {
-					models = append(models, m.Slug)
+					slug := strings.TrimSpace(m.Slug)
+					if slug == "" {
+						continue
+					}
+					models = append(models, slug)
+					var levels []string
+					for _, l := range m.SupportedReasoningLevels {
+						if ef := strings.TrimSpace(l.Effort); ef != "" {
+							levels = append(levels, ef)
+						}
+					}
+					if len(levels) > 0 {
+						if modelEfforts == nil {
+							modelEfforts = map[string][]string{}
+						}
+						modelEfforts[slug] = uniqueOptions(append(modelEfforts[slug], levels...))
+						efforts = append(efforts, levels...)
+					}
 				}
 			}
 		}
@@ -96,7 +132,7 @@ func discoverCapabilities(harness HarnessConfig, tokenEnvs []string) (models, ef
 	if harness.Adapter == "codex" || harness.Adapter == "claude" {
 		efforts = append(efforts, "low", "medium", "high", "xhigh")
 	}
-	return uniqueOptions(models), uniqueOptions(efforts)
+	return uniqueOptions(models), uniqueOptions(efforts), modelEfforts
 }
 
 func uniqueOptions(values []string) []string {

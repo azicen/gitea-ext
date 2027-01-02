@@ -46,21 +46,23 @@ type Agent struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 type HarnessInfo struct {
-	Name             string   `json:"name"`
-	Adapter          string   `json:"adapter"`
-	OnlineRunners    int      `json:"online_runners"`
-	TotalCapacity    int      `json:"total_capacity"`
-	Occupied         int      `json:"occupied"`
-	Free             int      `json:"free"`
-	AvailableModels  []string `json:"available_models"`
-	AvailableEfforts []string `json:"available_efforts"`
+	Name             string              `json:"name"`
+	Adapter          string              `json:"adapter"`
+	OnlineRunners    int                 `json:"online_runners"`
+	TotalCapacity    int                 `json:"total_capacity"`
+	Occupied         int                 `json:"occupied"`
+	Free             int                 `json:"free"`
+	AvailableModels  []string            `json:"available_models"`
+	AvailableEfforts []string            `json:"available_efforts"`
+	ModelEfforts     map[string][]string `json:"model_efforts,omitempty"`
 }
 type RunnerHarness struct {
-	Name             string   `json:"name"`
-	Adapter          string   `json:"adapter"`
-	MaxConcurrency   int      `json:"max_concurrency"`
-	AvailableModels  []string `json:"available_models,omitempty"`
-	AvailableEfforts []string `json:"available_efforts,omitempty"`
+	Name             string              `json:"name"`
+	Adapter          string              `json:"adapter"`
+	MaxConcurrency   int                 `json:"max_concurrency"`
+	AvailableModels  []string            `json:"available_models,omitempty"`
+	AvailableEfforts []string            `json:"available_efforts,omitempty"`
+	ModelEfforts     map[string][]string `json:"model_efforts,omitempty"`
 }
 type AgentRunner struct {
 	CreatedAt       time.Time       `json:"created_at"`
@@ -155,6 +157,12 @@ func AggregateHarnesses(runners []AgentRunner, occupied map[string]int) []Harnes
 			v.TotalCapacity += h.MaxConcurrency
 			v.AvailableModels = append(v.AvailableModels, h.AvailableModels...)
 			v.AvailableEfforts = append(v.AvailableEfforts, h.AvailableEfforts...)
+			for model, levels := range h.ModelEfforts {
+				if v.ModelEfforts == nil {
+					v.ModelEfforts = map[string][]string{}
+				}
+				v.ModelEfforts[model] = append(v.ModelEfforts[model], levels...)
+			}
 		}
 	}
 	for i := range out {
@@ -162,6 +170,9 @@ func AggregateHarnesses(runners []AgentRunner, occupied map[string]int) []Harnes
 		v.Free = max(0, v.TotalCapacity-v.Occupied)
 		v.AvailableModels = uniqueOptions(v.AvailableModels)
 		v.AvailableEfforts = uniqueOptions(v.AvailableEfforts)
+		for model, levels := range v.ModelEfforts {
+			v.ModelEfforts[model] = uniqueOptions(levels)
+		}
 	}
 	return out
 }

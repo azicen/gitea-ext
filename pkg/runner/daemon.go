@@ -66,8 +66,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		tokenEnvs = append(tokenEnvs, a.GiteaTokenEnv)
 	}
 	for _, a := range c.Harnesses {
-		models, efforts := discoverCapabilities(a, tokenEnvs)
-		caps = append(caps, domain.RunnerHarness{AvailableModels: models, AvailableEfforts: efforts, Name: a.Name, Adapter: a.Adapter, MaxConcurrency: a.MaxConcurrency})
+		models, efforts, modelEfforts := discoverCapabilitiesDetailed(a, tokenEnvs)
+		caps = append(caps, domain.RunnerHarness{AvailableModels: models, AvailableEfforts: efforts, ModelEfforts: modelEfforts, Name: a.Name, Adapter: a.Adapter, MaxConcurrency: a.MaxConcurrency})
 		semaphores[a.Name] = make(chan struct{}, a.MaxConcurrency)
 	}
 	if d.control.RegisterRunner(ctx, c.RunnerID, caps) != nil {
