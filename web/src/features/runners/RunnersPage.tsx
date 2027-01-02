@@ -187,7 +187,7 @@ export function RunnersPage({owner,repo}:PageProps) {
             <span className="muted">最近心跳：{new Date(r.last_heartbeat_at).toLocaleString()}</span>
           </div>
           <div className="runner-caps">
-            {r.harnesses.map(c=><span className="chip" key={c.name}>{c.name} · {c.adapter}{c.available_models?.length?` · ${c.available_models.length} 模型`:""} · 并发 {c.max_concurrency}</span>)}
+            {r.harnesses.map(c=><span className="chip" key={c.name} title={`驱动：${c.adapter}`}>{c.name}{c.available_models?.length?` · ${c.available_models.length} 模型`:""} · 并发 {c.max_concurrency}</span>)}
           </div>
         </div>)}
       </div>
